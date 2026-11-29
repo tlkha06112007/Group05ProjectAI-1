@@ -75,7 +75,8 @@ import {
 } from "@/lib/lesson/storage";
 import { useGenerationStream, GenerationTimeline, RunLog } from "./GenerationTimeline";
 import { LanguagePicker } from "./LanguagePicker";
-import { AUTO_LANGUAGE } from "@/lib/lesson/lesson-languages";
+import { isLessonLanguage } from "@/lib/lesson/lesson-languages";
+import { voiceForLanguage, voiceMatchesLanguage, voicesForLanguage } from "@/lib/lesson/voices";
 import { PremierePlayer } from "./Premiere";
 import { formatClock, slugify } from "@/lib/format";
 import { useCopy, useLang } from "@/i18n/provider";
@@ -84,6 +85,8 @@ const COPY = {
   en: {
     createLesson: "Create lesson",
     studioLessonLanguage: "Lesson language",
+    languageRequiredHint: "Select the lesson language first to unlock matching voices.",
+    languageRequiredError: "Please choose the lesson language before creating a lesson.",
     introLead:
       "Write what you want to teach and drop in any documents. The lesson is built scene by scene with narration, then opens in the",
     introPlayer: "player",
@@ -165,6 +168,7 @@ const COPY = {
       "Could not preview this voice. You can still use it when the lesson plays.",
     voicePreview: "Preview voice",
     voicePreviewText: "Hello, this is the narration voice for the lesson.",
+    voiceSelectLanguageFirst: "Select lesson language first",
     voiceLocalTempo:
       "Reading from this machine: the names below are tempos, not different people — one installed voice, sped or slowed to suit the slide.",
     voiceLocalMissing:
@@ -247,6 +251,8 @@ const COPY = {
   vi: {
     createLesson: "Tạo bài giảng",
     studioLessonLanguage: "Ngôn ngữ bài giảng",
+    languageRequiredHint: "Hãy chọn ngôn ngữ bài giảng trước để mở giọng đọc tương ứng.",
+    languageRequiredError: "Vui lòng chọn ngôn ngữ bài giảng trước khi tạo bài.",
     introLead:
       "Viết ý bạn muốn dạy, thả tài liệu vào nếu có. Bài giảng được dựng thành từng cảnh kèm lời giảng, rồi mở ngay trong",
     introPlayer: "trình phát",
@@ -327,6 +333,7 @@ const COPY = {
     voicePreviewFailed: "Không nghe thử được giọng này. Bạn vẫn có thể dùng nó khi phát bài.",
     voicePreview: "Nghe thử giọng",
     voicePreviewText: "Xin chào, đây là giọng đọc của bài giảng.",
+    voiceSelectLanguageFirst: "Chọn ngôn ngữ bài giảng trước",
     voiceLocalTempo:
       "Đang đọc bằng giọng trên máy: các tên bên dưới là tốc độ, không phải người khác nhau — một giọng đã cài, nhanh hoặc chậm theo từng slide.",
     voiceLocalMissing:
@@ -621,9 +628,10 @@ export function StudioPanel() {
   const [useImages, setUseImages] = useState(
     PRESENTATION_STYLES.find((item) => item.id === DEFAULT_PRESENTATION_STYLE)?.images ?? true,
   );
-  // The language the lesson is written in. "auto" is the default and hands the
-  // decision to the brief: ask in English, get an English lesson.
-  const [language, setLanguage] = useState(AUTO_LANGUAGE);
+  // Explicit language must be picked before choosing a narration voice so a
+  // lesson never mismatches text language and speech voice.
+  const [language, setLanguage] = useState("");
+  const [languageMissing, setLanguageMissing] = useState(false);
   // The teacher's pointer: on unless switched off. Carried on the lesson so
   // the player honours it without asking again.
   const [showPointer, setShowPointer] = useState(true);
@@ -698,14 +706,16 @@ export function StudioPanel() {
         if (parsed.motion && typeof parsed.motion === "string") {
           setMotion(parsed.motion);
         }
-        if (parsed.voice && typeof parsed.voice === "string") {
-          setVoice(parsed.voice);
-        }
         if (typeof parsed.useImages === "boolean") {
           setUseImages(parsed.useImages);
         }
-        if (parsed.language && typeof parsed.language === "string") {
+        if (isLessonLanguage(parsed.language)) {
           setLanguage(parsed.language);
+          if (parsed.voice && voiceMatchesLanguage(parsed.voice, parsed.language)) {
+            setVoice(parsed.voice);
+          } else {
+            setVoice(voiceForLanguage(parsed.language));
+          }
         }
         if (typeof parsed.showPointer === "boolean") {
           setShowPointer(parsed.showPointer);
@@ -723,8 +733,7 @@ export function StudioPanel() {
           });
         }
       } else {
-        const legacyVoice = localStorage.getItem("edusgpt.classroom-voice.v1");
-        if (legacyVoice) setVoice(legacyVoice);
+        // No saved explicit language yet: leave language empty so user picks one first.
       }
     } catch {
       /* ignore storage or parse error */
@@ -779,11 +788,11 @@ export function StudioPanel() {
     pattern !== DEFAULT_SLIDE_PATTERN ||
     motion !== DEFAULT_SLIDE_MOTION ||
     useImages !== defaultImages ||
-    language !== AUTO_LANGUAGE ||
+    Boolean(language) ||
     !showPointer ||
     pointerColor !== "#f59e0b" ||
     JSON.stringify(quizSettings) !== JSON.stringify(DEFAULT_QUIZ_SETTINGS) ||
-    (Boolean(voice) && voice !== "hoaimy");
+    Boolean(voice);
 
   const resetToDefaults = useCallback(() => {
     setNotes("");
@@ -793,7 +802,9 @@ export function StudioPanel() {
     setPattern(DEFAULT_SLIDE_PATTERN);
     setMotion(DEFAULT_SLIDE_MOTION);
     setUseImages(defaultImages);
-    setLanguage(AUTO_LANGUAGE);
+    setLanguage("");
+    setVoice("");
+    setLanguageMissing(false);
     setShowPointer(true);
     setPointerColor("#f59e0b");
     setQuizSettings(DEFAULT_QUIZ_SETTINGS);
@@ -874,8 +885,24 @@ export function StudioPanel() {
     setStored(loadStoredLessons());
   }, []);
 
+  const chooseLanguage = useCallback((next: string) => {
+    setLanguage(next);
+    setLanguageMissing(false);
+    setError(null);
+    if (isLessonLanguage(next)) {
+      setVoice((prev) =>
+        prev && voiceMatchesLanguage(prev, next) ? prev : voiceForLanguage(next),
+      );
+    }
+  }, []);
+
   const generate = useCallback(async () => {
     if (!topic.trim()) return;
+    if (!isLessonLanguage(language)) {
+      setLanguageMissing(true);
+      setError(t.languageRequiredError);
+      return;
+    }
     setError(null);
     setSavedId(null);
 
@@ -903,7 +930,7 @@ export function StudioPanel() {
       lessonLength,
       quizSettings,
     });
-  }, [language, lessonLength, minutes, motion, notes, pattern, pointerColor, quizSettings, referenceText, sceneCount, showPointer, stream, styleId, theme, topic, useImages, voice]);
+  }, [language, lessonLength, minutes, motion, notes, pattern, pointerColor, quizSettings, referenceText, sceneCount, showPointer, stream, styleId, t.languageRequiredError, theme, topic, useImages, voice]);
 
   const cancel = useCallback(() => {
     const runId = stream.progress.lessonId;
@@ -1221,17 +1248,37 @@ export function StudioPanel() {
           <LengthPicker value={lessonLength} onChange={setLessonLength} />
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="label mb-1 flex items-center gap-1.5">
-              <Globe className="h-3.5 w-3.5 text-mist-400" />
-              {t.studioLessonLanguage}
-            </label>
-            <LanguagePicker value={language} onChange={setLanguage} />
+        <div className="space-y-1.5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="label mb-1 flex items-center gap-1.5">
+                <Globe className="h-3.5 w-3.5 text-mist-400" />
+                {t.studioLessonLanguage}
+              </label>
+              <LanguagePicker
+                value={language}
+                onChange={chooseLanguage}
+                missing={languageMissing}
+              />
+            </div>
+            <div>
+              <VoiceChooser
+                value={voice}
+                onChange={setVoice}
+                topic={topic}
+                language={language}
+              />
+            </div>
           </div>
-          <div>
-            <VoiceChooser value={voice} onChange={setVoice} topic={topic} />
-          </div>
+          {!isLessonLanguage(language) ? (
+            <p
+              className={`text-xs ${
+                languageMissing ? "font-medium text-amber-600 dark:text-amber-300" : "text-mist-400"
+              }`}
+            >
+              {t.languageRequiredHint}
+            </p>
+          ) : null}
         </div>
 
         {/* Context: the part a teacher actually reaches for. */}
@@ -1509,7 +1556,7 @@ export function StudioPanel() {
             data-tour="studio-submit"
             onClick={() => void generate()}
             className="inline-flex select-none items-center justify-center gap-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-ember-500 hover:from-amber-400 hover:to-orange-400 text-white font-bold px-7 py-3 text-base shadow-xl shadow-orange-500/25 active:scale-95 transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-45"
-            disabled={busy || !status?.configured || !topic.trim()}
+            disabled={busy || !status?.configured || !topic.trim() || !isLessonLanguage(language)}
           >
             {busy ? (
               <LoaderCircle className="h-5 w-5 animate-spin" />
@@ -1746,13 +1793,15 @@ function VoiceChooser({
   value,
   onChange,
   topic,
+  language,
 }: {
   value: string;
   onChange: (id: string) => void;
   topic: string;
+  language: string;
 }) {
   const t = useCopy(COPY);
-  const [voices, setVoices] = useState<{ id: string; label: string; provider?: string; note?: string }[]>([]);
+  const [voices, setVoices] = useState<{ id: string; label: string; language?: string; provider?: string; note?: string }[]>([]);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [playing, setPlaying] = useState<string | null>(null);
@@ -1761,6 +1810,11 @@ function VoiceChooser({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const hasLanguage = isLessonLanguage(language);
+
+  useEffect(() => {
+    if (!hasLanguage) setOpen(false);
+  }, [hasLanguage]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1773,7 +1827,6 @@ function VoiceChooser({
           engine: typeof data.engine === "string" ? data.engine : "cloud",
           localReady: Boolean(data.local?.ready),
         });
-        if (!value && typeof data.default === "string") onChange(data.default);
       })
       .catch(() => setError(t.voiceLoadFailed));
     return () => {
@@ -1804,6 +1857,7 @@ function VoiceChooser({
 
   // One sample at a time.
   const preview = async (id: string) => {
+    if (!hasLanguage) return;
     audioRef.current?.pause();
     setError(null);
     if (playing === id) {
@@ -1811,13 +1865,18 @@ function VoiceChooser({
       return;
     }
     setPlaying(id);
+    const defaultPreview =
+      language === "vi"
+        ? "Xin chào, đây là giọng đọc của bài giảng."
+        : "Hello, this is the narration voice for the lesson.";
     try {
       const response = await fetch("/api/tts", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          text: topic.trim().slice(0, 240) || t.voicePreviewText,
+          text: topic.trim().slice(0, 240) || defaultPreview,
           voice: id,
+          language,
         }),
       });
       if (!response.ok) throw new Error("tts");
@@ -1836,21 +1895,29 @@ function VoiceChooser({
     }
   };
 
-  const selectedVoice = voices.find((v) => v.id === value);
+  // Strict per-language pool: never mix Vietnamese and English voices in the picker.
+  const languageVoices = useMemo(() => {
+    if (!hasLanguage) return [];
+    const pool: Array<{ id: string; label: string; language?: string; provider?: string; note?: string }> =
+      voices.length > 0 ? voices : [...voicesForLanguage(language)];
+    return pool.filter((v) => voiceMatchesLanguage(v.id, language));
+  }, [hasLanguage, language, voices]);
+
+  const selectedVoice = languageVoices.find((v) => v.id === value);
   const isPlayingCurrent = playing === value;
 
   // Filter voices by search query
   const needle = query.trim().toLowerCase();
   const filtered = useMemo(() => {
-    if (!needle) return voices;
-    return voices.filter(
+    if (!needle) return languageVoices;
+    return languageVoices.filter(
       (v) =>
         v.label.toLowerCase().includes(needle) ||
         v.id.toLowerCase().includes(needle) ||
         (v.provider && v.provider.toLowerCase().includes(needle)) ||
         (v.note && v.note.toLowerCase().includes(needle)),
     );
-  }, [voices, needle]);
+  }, [languageVoices, needle]);
 
   // Group filtered voices by provider/category
   const groups = useMemo(() => {
@@ -1874,7 +1941,7 @@ function VoiceChooser({
           <AudioLines className="h-3.5 w-3.5 text-mist-400" />
           {t.voiceLabel}
         </label>
-        {selectedVoice ? (
+        {hasLanguage && selectedVoice ? (
           <button
             type="button"
             onClick={() => void preview(selectedVoice.id)}
@@ -1895,26 +1962,34 @@ function VoiceChooser({
         <button
           id="voice-select"
           type="button"
+          disabled={!hasLanguage}
           onClick={() => {
+            if (!hasLanguage) return;
             setOpen((prev) => !prev);
             setTimeout(() => searchInputRef.current?.focus(), 50);
           }}
           aria-expanded={open}
           aria-haspopup="listbox"
           aria-label={t.voiceSelect}
-          className="flex w-full items-center justify-between gap-2 rounded-xl border border-ink-700 bg-ink-900/60 px-3 py-2.5 text-left text-sm text-mist-100 transition-all hover:border-brand-500 hover:bg-ink-850 focus:outline-none focus:ring-1 focus:ring-brand-500"
+          className="flex w-full items-center justify-between gap-2 rounded-xl border border-ink-700 bg-ink-900/60 px-3 py-2.5 text-left text-sm text-mist-100 transition-all hover:border-brand-500 hover:bg-ink-850 focus:outline-none focus:ring-1 focus:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:border-ink-700 disabled:hover:bg-ink-900/60"
         >
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <Volume2 className="h-4 w-4 shrink-0 text-mist-400" />
-            <span className="truncate font-medium text-mist-100">
-              {selectedVoice ? selectedVoice.label : (voices.length === 0 ? t.voiceLoading : value)}
+            <span className={`truncate font-medium ${hasLanguage ? "text-mist-100" : "text-mist-400"}`}>
+              {!hasLanguage
+                ? t.voiceSelectLanguageFirst
+                : selectedVoice
+                  ? selectedVoice.label
+                  : voices.length === 0
+                    ? t.voiceLoading
+                    : value || t.voiceSelect}
             </span>
             {selectedVoice?.provider === "vieneu" ? (
               <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
                 AI Local
               </span>
             ) : null}
-            {!selectedVoice?.provider ? (
+            {selectedVoice && !selectedVoice.provider ? (
               <span className="shrink-0 rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-semibold text-sky-300">
                 Cloud
               </span>

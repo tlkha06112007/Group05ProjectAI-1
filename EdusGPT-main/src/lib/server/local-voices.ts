@@ -217,7 +217,7 @@ function vieneuVoicesFor(): LocalVoiceOption[] {
         target: name,
         language: "vi",
         sampleRate: rate,
-        note: mode === "nano" ? "nhẹ, đọc nhanh" : "48 kHz, chất lượng cao",
+        note: mode === "nano" ? "giọng Việt · nhẹ, đọc nhanh" : "giọng Việt · 48 kHz, chất lượng cao",
       });
     }
   }

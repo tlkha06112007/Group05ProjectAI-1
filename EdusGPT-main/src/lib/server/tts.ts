@@ -27,6 +27,8 @@ export {
   pickVoice,
   resolveVoice,
   voiceForLanguage,
+  voiceLanguageOf,
+  voiceMatchesLanguage,
   voicesForLanguage,
   type LessonVoiceId,
 } from "@/lib/lesson/voices";
@@ -586,7 +588,7 @@ async function speakNamedLocalVoice(
   } catch (localError) {
     const reason = localError instanceof Error ? localError.message : String(localError);
     try {
-      const cloud = await speakCloud(text, voiceForLanguage("vi"));
+      const cloud = await speakCloud(text, voiceForLanguage(option.language || "vi"));
       return { ...cloud, voice, notice: `Giọng ${option.label} chưa dùng được (${reason}). Đã đọc bằng API.` };
     } catch (cloudError) {
       const detail = cloudError instanceof Error ? cloudError.message : String(cloudError);

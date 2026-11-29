@@ -1,9 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { Volume2, VolumeX, LoaderCircle } from "lucide-react";
 import type { Timebase } from "@/hooks/useTimebase";
 import { sceneIndexAt, type Lesson } from "@/lib/lesson/types";
+import { detectLessonLanguage } from "@/lib/lesson/lesson-languages";
+import {
+  DEFAULT_VOICE,
+  pickVoice,
+  voiceMatchesLanguage,
+  voicesForLanguage,
+} from "@/lib/lesson/voices";
 import { approximateWords, decodeWordMarks, mediaTimeForOffset, paceFitRate, type WordMark } from "@/lib/karaoke";
 import { useCopy, useLang } from "@/i18n/provider";
 
@@ -26,13 +33,13 @@ const COPY = {
     voiceServerFallback: "Máy chủ không đọc được. Dùng giọng trình duyệt.",
     voiceTurnOff: "Tắt giọng đọc giáo viên AI",
     voiceTurnOn: "Bật giọng đọc giáo viên AI (TTS)",
-    voiceChipLabel: "Giọng Việt:",
+    voiceChipLabel: "Giọng đọc:",
     voicePreparing: "đang chuẩn bị",
     voiceTeaching: "Đang giảng bài",
     voiceOn: "Bật",
     voiceOff: "Tắt",
-    voiceSelectLabel: "Chọn giọng đọc tiếng Việt",
-    voiceSelectTitle: "Giọng đọc tiếng Việt",
+    voiceSelectLabel: "Chọn giọng đọc",
+    voiceSelectTitle: "Giọng đọc bài giảng",
   },
 };
 
@@ -135,6 +142,7 @@ interface CachedNarration {
  */
 function speakWithBrowser(
   text: string,
+  language: string,
   onDone: () => void,
   onError: () => void,
 ): void {
@@ -144,12 +152,13 @@ function speakWithBrowser(
   }
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = "vi-VN";
+  const primary = language.split(/[-_]/)[0]?.toLowerCase() || "en";
+  utterance.lang = primary === "vi" ? "vi-VN" : "en-US";
   utterance.rate = 1.05;
-  const vi = window.speechSynthesis
+  const matched = window.speechSynthesis
     .getVoices()
-    .find((v) => v.lang.toLowerCase().startsWith("vi"));
-  if (vi) utterance.voice = vi;
+    .find((v) => v.lang.toLowerCase().startsWith(primary));
+  if (matched) utterance.voice = matched;
   utterance.onend = onDone;
   utterance.onerror = onError;
   window.speechSynthesis.speak(utterance);
@@ -166,16 +175,25 @@ export function TeacherVoice({
 }: TeacherVoiceProps) {
   const t = useCopy(COPY);
   const currentLang = useLang();
+  const lessonLanguage = useMemo(() => {
+    if (lesson.language && lesson.language !== "auto") return lesson.language;
+    const sample = lesson.scenes.map((s) => s.narration).filter(Boolean).join(" ") || lesson.title;
+    return detectLessonLanguage(sample);
+  }, [lesson.language, lesson.scenes, lesson.title]);
   const [enabled, setEnabled] = useState(true);
   const [speaking, setSpeaking] = useState(false);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [voices, setVoices] = useState<VoiceOption[]>(FALLBACK_VOICES);
-  // Starts on the voice the studio picked, so a deck opens speaking in the voice
-  // its author chose by ear rather than in whatever the component defaults to.
-  // The voice list arrives a moment later and replaces the fallback labels; if
-  // the stored id is not among them, the server's own default takes over.
-  const [voice, setVoice] = useState(lesson.voice ?? FALLBACK_VOICES[0].id);
+  const [allVoices, setAllVoices] = useState<VoiceOption[]>(FALLBACK_VOICES);
+  const voices = useMemo(() => {
+    const filtered = allVoices.filter((entry) => voiceMatchesLanguage(entry.id, lessonLanguage));
+    return filtered.length > 0 ? filtered : [...voicesForLanguage(lessonLanguage)];
+  }, [allVoices, lessonLanguage]);
+  // Starts on a voice matching the lesson language so an English deck never
+  // speaks in Vietnamese before the voice catalogue finishes loading.
+  const [voice, setVoice] = useState(() =>
+    pickVoice(lesson.voice ?? DEFAULT_VOICE, lesson.title, lessonLanguage),
+  );
   const voiceRef = useRef(voice);
   voiceRef.current = voice;
 
@@ -285,21 +303,19 @@ export function TeacherVoice({
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!data?.voices?.length) return;
-        setVoices(data.voices);
-        // A stored voice from an older build, or one the service has since
-        // retired, would be sent to the API and come back as a request it
-        // rejects. Falling back to the server's own default keeps the deck
-        // audible rather than silent with a notice nobody asked for.
-        setVoice((current) =>
-          data.voices.some((entry: VoiceOption) => entry.id === current)
-            ? current
-            : (data.default ?? FALLBACK_VOICES[0].id),
-        );
+        setAllVoices(data.voices);
       })
       .catch(() => {
         /* keep the built-in list; the server is optional */
       });
   }, []);
+
+  useEffect(() => {
+    setVoice((current) => {
+      if (voices.some((entry) => entry.id === current)) return current;
+      return voices[0]?.id ?? pickVoice(current, lesson.title, lessonLanguage);
+    });
+  }, [lesson.title, lessonLanguage, voices]);
 
   useEffect(() => {
     const cache = cacheRef.current;
@@ -549,7 +565,7 @@ export function TeacherVoice({
         const response = await fetch("/api/tts", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ text, voice: voiceToUse }),
+          body: JSON.stringify({ text, voice: voiceToUse, language: lessonLanguage }),
           signal: controller.signal,
         });
         if (controller.signal.aborted) {
@@ -595,6 +611,7 @@ export function TeacherVoice({
         }, 120);
         speakWithBrowser(
           text,
+          lessonLanguage,
           () => {
             if (browserSweepRef.current !== null) {
               window.clearInterval(browserSweepRef.current);
@@ -613,7 +630,7 @@ export function TeacherVoice({
         );
       }
     },
-    [onVoiceState, play, stop, stopTracking, t, waitForWarm],
+    [lessonLanguage, onVoiceState, play, stop, stopTracking, t, waitForWarm],
   );
 
   /**
@@ -636,7 +653,7 @@ export function TeacherVoice({
       fetch("/api/tts", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text: scene.narration, voice: voiceToUse }),
+        body: JSON.stringify({ text: scene.narration, voice: voiceToUse, language: lessonLanguage }),
       })
         .then(async (response) => {
           if (response.ok) {
@@ -654,7 +671,7 @@ export function TeacherVoice({
         })
         .finally(() => warmingRef.current.delete(key));
     },
-    [lesson.scenes],
+    [lesson.scenes, lessonLanguage],
   );
 
   /**
@@ -802,15 +819,13 @@ export function TeacherVoice({
   // new lesson is narrated from its first scene instead of staying silent.
   // Depends on the id only, so picking a voice by hand never gets clobbered.
   useEffect(() => {
-    if (lesson.voice) {
-      setVoice(lesson.voice);
-      lastSpokenSceneRef.current = null;
-      lastSeenTimeRef.current = null;
-      setNotice(null);
-      stop();
-    }
+    setVoice(pickVoice(lesson.voice ?? DEFAULT_VOICE, lesson.title, lessonLanguage));
+    lastSpokenSceneRef.current = null;
+    lastSeenTimeRef.current = null;
+    setNotice(null);
+    stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lesson.id]);
+  }, [lesson.id, lessonLanguage]);
 
   // Switching voice immediately stops old audio and starts new voice
   const changeVoice = (next: string) => {

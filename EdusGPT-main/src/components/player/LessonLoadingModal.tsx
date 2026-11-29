@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, CheckCircle2, LoaderCircle } from "lucide-react";
 import { SceneLoader3D } from "@/components/three/SceneLoader3D";
 import { decodeWordMarks, setChannelWords, type NarrationChannel } from "@/lib/karaoke";
+import { detectLessonLanguage } from "@/lib/lesson/lesson-languages";
+import { DEFAULT_VOICE, pickVoice } from "@/lib/lesson/voices";
 import type { Lesson } from "@/lib/lesson/types";
 import { fill, useCopy } from "@/i18n/provider";
 
@@ -84,7 +86,12 @@ export function LessonLoadingModal({
         const totalScenes = scenesWithNarration.length;
 
         if (totalScenes > 0) {
-          const voice = currentLesson.voice || "vi-VN-HoaiMyNeural";
+          const sample = scenesWithNarration.map((item) => item.scene.narration).join(" ");
+          const lessonLang =
+            currentLesson.language && currentLesson.language !== "auto"
+              ? currentLesson.language
+              : detectLessonLanguage(sample || currentLesson.title);
+          const voice = pickVoice(currentLesson.voice ?? DEFAULT_VOICE, sample, lessonLang);
 
           for (let i = 0; i < totalScenes; i++) {
             if (controller.signal.aborted) return;
@@ -106,7 +113,7 @@ export function LessonLoadingModal({
               const response = await fetch("/api/tts", {
                 method: "POST",
                 headers: { "content-type": "application/json" },
-                body: JSON.stringify({ text: scene.narration, voice }),
+                body: JSON.stringify({ text: scene.narration, voice, language: lessonLang }),
                 signal: sceneController.signal,
               });
 
