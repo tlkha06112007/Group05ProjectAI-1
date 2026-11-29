@@ -32,7 +32,7 @@ import { ChapterList } from "./ChapterList";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { FlashcardModal } from "./FlashcardModal";
 import { QuizModal } from "./QuizModal";
-import { TeacherVoice, type VoiceState } from "./TeacherVoice";
+import { TeacherVoice, type CachedNarration, type VoiceState } from "./TeacherVoice";
 import { LessonLoadingModal } from "./LessonLoadingModal";
 import { createNarrationChannel } from "@/lib/karaoke";
 import { ClassroomAgentChat } from "./ClassroomAgentChat";
@@ -185,6 +185,17 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
    * quiz, chapter list and all — sixty times a second.
    */
   const narration = useRef(createNarrationChannel()).current;
+  const sharedAudioCacheRef = useRef(new Map<string, CachedNarration>());
+
+  useEffect(() => {
+    const cache = sharedAudioCacheRef.current;
+    return () => {
+      for (const entry of cache.values()) {
+        URL.revokeObjectURL(entry.url);
+      }
+      cache.clear();
+    };
+  }, []);
 
   const timebase = useTimebase({
     duration: lesson.duration,
@@ -385,24 +396,27 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
   // every render, so depending on it re-attached this subscription (and its
   // synchronous setState) on every render — the "Maximum update depth" loop.
   const subscribeTime = timebase.subscribe;
+  const lessonMetaRef = useRef(lesson);
+  lessonMetaRef.current = lesson;
   useEffect(() => {
     let lastPercent = 0;
     return subscribeTime((time, meta) => {
-      const scene = sceneIndexAt(lesson, time);
-      const chapter = chapterIndexAt(lesson, time);
-      setActiveScene((current) => (current === scene ? current : scene));
-      setActiveChapter((current) => (current === chapter ? current : chapter));
+      const current = lessonMetaRef.current;
+      const scene = sceneIndexAt(current, time);
+      const chapter = chapterIndexAt(current, time);
+      setActiveScene((prev) => (prev === scene ? prev : scene));
+      setActiveChapter((prev) => (prev === chapter ? prev : chapter));
 
       // Record student lesson progress for LMS tracking
-      if (lesson.duration > 0 && lesson.id) {
-        const percent = Math.min(100, Math.round((time / lesson.duration) * 100));
+      if (current.duration > 0 && current.id) {
+        const percent = Math.min(100, Math.round((time / current.duration) * 100));
         if (percent >= lastPercent + 5 || percent === 100) {
           lastPercent = percent;
-          recordLessonProgress(lesson.id, percent, scene, time);
+          recordLessonProgress(current.id, percent, scene, time);
         }
       }
     });
-  }, [subscribeTime, lesson]);
+  }, [subscribeTime, lesson.id, lesson.duration, lesson.scenes]);
 
   // --- A→B loop helpers ----------------------------------------------------
   // `timeRef` is the same ref object for the life of the hook, so this stays
@@ -725,6 +739,7 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
         <LessonLoadingModal
           lesson={lesson}
           narration={narration}
+          sharedCacheRef={sharedAudioCacheRef}
           isOpen={loadingModalOpen}
           onFinish={() => setLoadingModalOpen(false)}
           onCancel={() => {
@@ -879,6 +894,8 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
                   timebase={timebase}
                   activeSceneIndex={activeScene}
                   loopEnabled={loop.enabled}
+                  ready={!loadingModalOpen}
+                  sharedCacheRef={sharedAudioCacheRef}
                   onVoiceState={setVoiceState}
                   onVoiceChange={(nextVoice) => {
                     setLesson((prev) => {
