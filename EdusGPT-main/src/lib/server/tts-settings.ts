@@ -6,9 +6,9 @@ import { join } from "node:path";
  *
  * Two settings, one file:
  *
- *   - `engine` — `local` reads on this machine, `cloud` uses the hosted voice
- *                  service. Local is the default because it is the one that cannot
- *                  fail for a reason the teacher cannot fix.
+ *   - `engine` — `cloud` uses the hosted Edge voice service (default so every
+ *                  device gets natural neural voices like Hoài My immediately),
+ *                  `local` reads offline on this machine via Piper.
  *
  * Written to `data/tts-settings.json` rather than to the AI settings file: this is a
  * choice about speech, not about a model, and the two are read by different parts of
@@ -19,7 +19,7 @@ export type TtsEngine = "local" | "cloud";
 const SETTINGS_DIR = join(process.cwd(), "data");
 const SETTINGS_FILE = join(SETTINGS_DIR, "tts-settings.json");
 
-export const DEFAULT_ENGINE: TtsEngine = "local";
+export const DEFAULT_ENGINE: TtsEngine = "cloud";
 export const DEFAULT_SPEECH_RATE = 1.0;
 
 export interface TtsConfig {
