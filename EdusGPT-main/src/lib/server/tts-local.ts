@@ -4,7 +4,7 @@ import { existsSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { splitSentences } from "@/lib/karaoke";
-import { resolveVoice } from "@/lib/lesson/voices";
+import { resolveVoice, voiceLanguageOf } from "@/lib/lesson/voices";
 import type { WordMark } from "./tts";
 
 /**
@@ -341,8 +341,11 @@ export async function speakLocal(text: string, voice: string): Promise<LocalNarr
   if (!status.ready || !status.python) {
     throw new Error(status.reason || "Giọng trên máy chưa sẵn sàng.");
   }
-  const model = modelForLanguage(status.models, voice.split("-")[0]?.toLowerCase() ?? "vi");
-  if (!model) throw new Error("Chưa có giọng nào trong data/voices.");
+  const requestedLang = voiceLanguageOf(voice) ?? "vi";
+  const model = modelForLanguage(status.models, requestedLang);
+  if (!model) {
+    throw new Error(`Chưa có giọng Piper cho ngôn ngữ "${requestedLang}" trong data/voices.`);
+  }
   const sentences = splitSentences(text);
   if (sentences.length === 0) throw new Error("Không có câu nào để đọc.");
 
@@ -423,14 +426,12 @@ export async function speakLocal(text: string, voice: string): Promise<LocalNarr
 }
 
 /**
- * Picks the model for a lesson's language, falling back to whatever is there.
- *
- * Matched on the primary subtag, not the whole tag: a lesson asks for `vi` and a
- * downloaded voice says `vi_VN`, and treating those as different languages sent
- * every Vietnamese lesson to an English model when one was installed alongside.
+ * Picks the model for the requested voice's language without cross-language
+ * fallback: an English voice must never fall through to a Vietnamese Piper
+ * model just because only Vietnamese `.onnx` files exist in `data/voices`.
  */
 export function modelForLanguage(models: LocalVoiceModel[], language: string): LocalVoiceModel | null {
   const primary = language.split(/[-_]/)[0].toLowerCase();
   const match = (value: string) => value.split(/[-_]/)[0].toLowerCase() === primary;
-  return models.find((model) => match(model.language)) ?? models[0] ?? null;
+  return models.find((model) => match(model.language)) ?? null;
 }

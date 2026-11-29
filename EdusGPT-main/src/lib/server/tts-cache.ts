@@ -22,7 +22,7 @@ const CACHE_DIR = join(process.cwd(), "data", "tts-cache");
 const MAX_ENTRIES = 2_000;
 
 function keyFor(text: string, voice: string, engine: string): string {
-  return createHash("sha256").update(`v5\n${engine}\n${voice}\n${text}`).digest("hex");
+  return createHash("sha256").update(`v6\n${engine}\n${voice}\n${text}`).digest("hex");
 }
 
 export interface CachedNarration {

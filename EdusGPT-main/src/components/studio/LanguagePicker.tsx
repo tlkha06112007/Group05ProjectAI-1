@@ -3,7 +3,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
 import {
-  AUTO_LANGUAGE,
   LESSON_LANGUAGES,
   languageLabel,
 } from "@/lib/lesson/lesson-languages";
@@ -12,14 +11,14 @@ import { useLang } from "@/i18n/provider";
 const COPY = {
   en: {
     label: "Lesson language",
-    auto: "Detect from my brief",
+    placeholder: "Choose lesson language…",
     search: "Search a language…",
     empty: "No language matches that.",
     open: "Choose the lesson language",
   },
   vi: {
     label: "Ngôn ngữ bài giảng",
-    auto: "Tự nhận từ nội dung",
+    placeholder: "Chọn ngôn ngữ bài giảng…",
     search: "Tìm một ngôn ngữ…",
     empty: "Không có ngôn ngữ nào khớp.",
     open: "Chọn ngôn ngữ bài giảng",
@@ -29,19 +28,18 @@ const COPY = {
 /**
  * Which language the lesson is written in.
  *
- * A searchable list rather than a plain `<select>`: nineteen languages, each
- * named in its own script, in two interface languages — a dropdown you have to
- * scroll is worse than one you can type into. The default is "detect", which
- * hands the decision to the brief itself; picking a language overrides that,
- * which is what a teacher with an English document but an English-class
- * assignment needs.
+ * Requires an explicit choice before voices unlock so a teacher never
+ * accidentally generates an English deck paired with a Vietnamese voice (or
+ * vice versa).
  */
 export function LanguagePicker({
   value,
   onChange,
+  missing = false,
 }: {
   value: string;
   onChange: (next: string) => void;
+  missing?: boolean;
 }) {
   const screenLang = useLang();
   const t = COPY[screenLang];
@@ -80,11 +78,10 @@ export function LanguagePicker({
       language.id.toLowerCase().includes(needle),
   );
 
-  const chosen =
-    value === AUTO_LANGUAGE
-      ? t.auto
-      : languageLabel(value, screenLang) +
-        (value === LESSON_LANGUAGES[0]?.id ? "" : ` · ${value}`);
+  const chosen = value
+    ? languageLabel(value, screenLang) +
+      (value === LESSON_LANGUAGES[0]?.id ? "" : ` · ${value}`)
+    : "";
 
   return (
     <div ref={rootRef} className="relative">
@@ -95,9 +92,15 @@ export function LanguagePicker({
         aria-haspopup="listbox"
         aria-label={t.open}
         title={t.open}
-        className="flex w-full items-center justify-between gap-2 rounded-xl border border-ink-700 bg-ink-900/60 px-3 py-2.5 text-left text-sm text-mist-100 transition-all hover:border-brand-500 hover:bg-ink-850 focus:outline-none focus:ring-1 focus:ring-brand-500"
+        className={`flex w-full items-center justify-between gap-2 rounded-xl border bg-ink-900/60 px-3 py-2.5 text-left text-sm transition-all hover:border-brand-500 hover:bg-ink-850 focus:outline-none focus:ring-1 focus:ring-brand-500 ${
+          missing
+            ? "border-amber-500/80 ring-1 ring-amber-500/40 text-mist-100"
+            : "border-ink-700 text-mist-100"
+        }`}
       >
-        <span className="min-w-0 flex-1 truncate font-medium">{chosen}</span>
+        <span className={`min-w-0 flex-1 truncate font-medium ${chosen ? "text-mist-100" : "text-mist-400"}`}>
+          {chosen || t.placeholder}
+        </span>
         <ChevronDown
           className={`h-4 w-4 shrink-0 text-mist-400 transition-transform ${open ? "rotate-180" : ""}`}
         />
@@ -126,25 +129,6 @@ export function LanguagePicker({
             ) : null}
           </div>
           <ul id={listId} role="listbox" className="max-h-64 overflow-y-auto py-1">
-            <li role="option" aria-selected={value === AUTO_LANGUAGE}>
-              <button
-                type="button"
-                onClick={() => {
-                  onChange(AUTO_LANGUAGE);
-                  setOpen(false);
-                }}
-                className={`flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition-colors ${
-                  value === AUTO_LANGUAGE
-                    ? "bg-brand-500/15 text-mist-50 font-medium"
-                    : "text-mist-300 hover:bg-ink-800/80 hover:text-mist-100"
-                }`}
-              >
-                <Check
-                  className={`h-3.5 w-3.5 shrink-0 ${value === AUTO_LANGUAGE ? "text-brand-400" : "text-transparent"}`}
-                />
-                <span className="min-w-0 flex-1 truncate">{t.auto}</span>
-              </button>
-            </li>
             {matches.map((language) => (
               <li key={language.id} role="option" aria-selected={value === language.id}>
                 <button

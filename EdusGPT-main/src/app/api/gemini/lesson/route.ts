@@ -14,6 +14,7 @@ import {
   resolvePresentationStyle,
 } from "@/lib/lesson/presentation-styles";
 import { resolveLessonLanguage } from "@/lib/lesson/lesson-languages";
+import { pickVoice } from "@/lib/lesson/voices";
 import { coerceLesson } from "@/lib/lesson/validate";
 import {
   calculateOptimalQuizPlan,
@@ -1500,7 +1501,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         // the live stream (second tab, reload) replays slide by slide.
         // Declared before writeDraft because its body reads this array.
         const scenes: Array<Record<string, unknown>> = [];
-        const chosenVoice = typeof body.voice === "string" ? body.voice.slice(0, 80) : undefined;
+        const chosenVoice = pickVoice(body.voice, topic, language);
         const writeDraft = (message: string, error?: string) =>
           saveDraft({
             id: lessonId,
@@ -2131,7 +2132,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
           theme,
           pattern: isSlidePattern(body.pattern) ? body.pattern : DEFAULT_SLIDE_PATTERN,
           motion: isSlideMotion(body.motion) ? body.motion : DEFAULT_SLIDE_MOTION,
-          voice: typeof body.voice === "string" ? body.voice.slice(0, 100) : undefined,
+          voice: chosenVoice,
           showPointer: body.showPointer === false ? false : true,
           pointerColor:
             typeof body.pointerColor === "string" &&

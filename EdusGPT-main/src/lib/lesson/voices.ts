@@ -16,25 +16,26 @@ import { detectLessonLanguage, type LessonLanguage } from "./lesson-languages";
 export interface VoiceEntry {
   id: string;
   label: string;
+  language: "vi" | "en";
   prosody?: { rate?: "slow"; pitch?: "high" | "low" };
 }
 
 export const VI_VOICES: readonly VoiceEntry[] = [
-  { id: "vi-VN-HoaiMyNeural", label: "Hoài My (nữ)" },
-  { id: "vi-VN-HoaiMyNeural#cham", label: "Hoài My chậm (nữ)", prosody: { rate: "slow" } },
-  { id: "vi-VN-HoaiMyNeural#cao", label: "Hoài My cao (nữ)", prosody: { pitch: "high" } },
-  { id: "vi-VN-NamMinhNeural", label: "Nam Minh (nam)" },
-  { id: "vi-VN-NamMinhNeural#tram", label: "Nam Minh trầm (nam)", prosody: { pitch: "low" } },
-  { id: "vi-VN-NamMinhNeural#cham", label: "Nam Minh chậm (nam)", prosody: { rate: "slow" } },
+  { id: "vi-VN-HoaiMyNeural", label: "Hoài My (nữ)", language: "vi" },
+  { id: "vi-VN-HoaiMyNeural#cham", label: "Hoài My chậm (nữ)", language: "vi", prosody: { rate: "slow" } },
+  { id: "vi-VN-HoaiMyNeural#cao", label: "Hoài My cao (nữ)", language: "vi", prosody: { pitch: "high" } },
+  { id: "vi-VN-NamMinhNeural", label: "Nam Minh (nam)", language: "vi" },
+  { id: "vi-VN-NamMinhNeural#tram", label: "Nam Minh trầm (nam)", language: "vi", prosody: { pitch: "low" } },
+  { id: "vi-VN-NamMinhNeural#cham", label: "Nam Minh chậm (nam)", language: "vi", prosody: { rate: "slow" } },
 ];
 
 export const EN_VOICES: readonly VoiceEntry[] = [
-  { id: "en-US-AriaNeural", label: "Aria (female)" },
-  { id: "en-US-AriaNeural#slow", label: "Aria slow (female)", prosody: { rate: "slow" } },
-  { id: "en-US-GuyNeural", label: "Guy (male)" },
-  { id: "en-US-GuyNeural#slow", label: "Guy slow (male)", prosody: { rate: "slow" } },
-  { id: "en-GB-SoniaNeural", label: "Sonia, UK (female)" },
-  { id: "en-US-ChristopherNeural", label: "Christopher (male)" },
+  { id: "en-US-AriaNeural", label: "Aria (female)", language: "en" },
+  { id: "en-US-AriaNeural#slow", label: "Aria slow (female)", language: "en", prosody: { rate: "slow" } },
+  { id: "en-US-GuyNeural", label: "Guy (male)", language: "en" },
+  { id: "en-US-GuyNeural#slow", label: "Guy slow (male)", language: "en", prosody: { rate: "slow" } },
+  { id: "en-GB-SoniaNeural", label: "Sonia, UK (female)", language: "en" },
+  { id: "en-US-ChristopherNeural", label: "Christopher (male)", language: "en" },
 ];
 
 /** Every voice the picker offers, Vietnamese first. */
@@ -75,11 +76,31 @@ export function isVoiceId(value: unknown): value is LessonVoiceId {
   return VOICES.some((v) => v.id === value) || isLocalVoiceId(value);
 }
 
+export function voiceLanguageOf(value: unknown): "vi" | "en" | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const entry = VOICES.find((v) => v.id === value);
+  if (entry) return entry.language;
+  const provider = localProviderOf(value);
+  if (provider === "vieneu") return "vi";
+  if (provider === "piper") {
+    const modelId = value.slice("piper:".length).toLowerCase();
+    return modelId.startsWith("en") ? "en" : "vi";
+  }
+  const head = value.split(/[-_]/)[0]?.toLowerCase();
+  if (head === "vi") return "vi";
+  if (head === "en") return "en";
+  return null;
+}
+
+export function voiceMatchesLanguage(value: unknown, language: string): boolean {
+  const voiceLang = voiceLanguageOf(value);
+  if (!voiceLang) return false;
+  const primary = language.split(/[-_]/)[0]?.toLowerCase() || "en";
+  return primary === "vi" ? voiceLang === "vi" : voiceLang === "en";
+}
+
 export function isVietnameseVoice(value: unknown): boolean {
-  if (typeof value !== "string") return false;
-  // Every local engine in the catalogue is Vietnamese by construction, which is
-  // why a lesson saved with one keeps it when the script is Vietnamese.
-  return value.startsWith("vi-") || isLocalVoiceId(value);
+  return voiceLanguageOf(value) === "vi";
 }
 
 /** The Edge name plus the prosody the service needs. */
@@ -113,15 +134,20 @@ export function voiceForLanguage(language: string): LessonVoiceId {
 /**
  * The voice to actually read a piece of text with.
  *
- * The teacher's choice wins when it fits the text; when it does not — a
- * Vietnamese voice saved from an earlier lesson meeting an English script — the
- * text decides, so nobody has to remember to switch voices by hand.
+ * The teacher's choice wins when it matches the target language; when it does
+ * not — e.g. a Vietnamese voice saved from an earlier lesson meeting an English
+ * script, or vice versa — the language decides so a voice never misreads a
+ * script in the wrong accent or number system.
  */
-export function pickVoice(preferred: unknown, text: string): LessonVoiceId {
-  if (isVoiceId(preferred)) {
+export function pickVoice(
+  preferred: unknown,
+  text: string,
+  explicitLanguage?: string,
+): LessonVoiceId {
+  const language = explicitLanguage?.trim() || detectLessonLanguage(text);
+  if (isVoiceId(preferred) && voiceMatchesLanguage(preferred, language)) {
     return preferred;
   }
-  const language = detectLessonLanguage(text);
   return voiceForLanguage(language);
 }
 

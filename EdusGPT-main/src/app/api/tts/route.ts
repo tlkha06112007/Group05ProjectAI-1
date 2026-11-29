@@ -57,6 +57,7 @@ export async function GET() {
     ...catalog.voices.map((option) => ({
       id: option.id,
       label: option.label,
+      language: option.language,
       provider: option.provider,
       ...(option.note ? { note: option.note } : {}),
     })),
@@ -93,7 +94,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  let body: { text?: unknown; voice?: unknown };
+  let body: { text?: unknown; voice?: unknown; language?: unknown };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -112,11 +113,14 @@ export async function POST(request: NextRequest) {
   }
 
   // The studio remembers one voice, but a lesson can be written in another
-  // language than the screen: read an English slide with an English voice rather
-  // than pronouncing it with Vietnamese one.
+  // language than the screen: enforce language matching so an English script
+  // is never read with a Vietnamese voice (or vice versa).
+  const explicitLanguage =
+    typeof body.language === "string" && body.language.trim() ? body.language.trim() : undefined;
   const voice: LessonVoiceId = pickVoice(
     isVoiceId(body.voice) ? body.voice : DEFAULT_VOICE,
     text,
+    explicitLanguage,
   );
 
   // Narrating the same sentence again is the common case, not the exception:
