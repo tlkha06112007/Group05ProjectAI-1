@@ -484,6 +484,8 @@ export function GsapSlideStage({
     const stage = stageRef.current;
     if (!stage) return;
 
+    const FIT_STEPS = [1, 0.94, 0.88, 0.82, 0.76, 0.7, 0.64, 0.58, 0.52] as const;
+
     const fit = () => {
       stage.querySelectorAll<HTMLElement>(".scene-card").forEach((card) => {
         const content = card.querySelector<HTMLElement>(".scene-fit");
@@ -491,71 +493,52 @@ export function GsapSlideStage({
 
         content.style.transform = "none";
         content.style.width = "";
+        content.style.maxHeight = "";
+        card.style.setProperty("--slide-fit", "1");
+        card.removeAttribute("data-no-figure");
+        card.removeAttribute("data-small-figure");
+        card.removeAttribute("data-crowded");
 
         const style = getComputedStyle(card);
         const available =
           card.clientHeight -
           parseFloat(style.paddingTop) -
           parseFloat(style.paddingBottom);
-        /*
-         * The rendered height, not `scrollHeight`.
-         *
-         * A flex container's border box is its children's heights plus their gaps
-         * and their margins, and `scrollHeight` does not report that — the rule
-         * between the heading and the list carries a `margin-top` sized in percent
-         * of the slide's width, and going by `scrollHeight` understated the real
-         * height by ~15px. That is enough to put the last table row under the
-         * subtitle while the arithmetic claimed everything fitted. The transform
-         * was reset a line above, so this is the unscaled height.
-         *
-         * And the `max-height: 100%` cap has to come off before that height can
-         * be taken at all: with the cap on, the box can never report more than the
-         * room it was given, so a slide whose blocks add up to more than that
-         * measured as a perfect fit and nothing was scaled — which is how a long
-         * table ended up printed through the caption.
-         */
-        const cap = content.style.maxHeight;
+        if (available <= 0) return;
+
         content.style.maxHeight = "none";
-        const natural = content.getBoundingClientRect().height;
-        content.style.maxHeight = cap;
-        if (natural <= available || available <= 0) {
-          card.removeAttribute("data-crowded");
-          return;
+        const measure = () => content.getBoundingClientRect().height;
+
+        // Step `--slide-fit` down first so the slide keeps its full 100% width
+        // and clean margins instead of shrinking horizontally toward the center.
+        for (const step of FIT_STEPS) {
+          card.style.setProperty("--slide-fit", String(step));
+          if (measure() <= available) break;
         }
 
-        // Two things are being absorbed here. A safety factor, because the
-        // measurement is taken before the width compensation below is applied and
-        // a slide that is 99% full should still leave the subtitle its air. And
-        // the 0.6 floor, past which the type stops being readable — a slide that
-        // needs shrinking that badly is a lesson-generation problem the prompt
-        // already warns about, not something to paper over here.
-        const scale = Math.max(0.6, (available * 0.98) / natural);
-        content.style.transformOrigin = "top center";
-        content.style.transform = `scale(${scale})`;
-        // Past that floor there is no scale left to give, so the tables and
-        // diagrams get a box of their own and scroll inside it. Nothing is lost
-        // and the caption keeps its air.
-        if (scale * natural > available) {
-          card.setAttribute("data-crowded", "true");
-          /*
-           * Capping the tables changes the height, so the scale is taken again
-           * over what is actually left. Without this second pass the slide kept
-           * the scale it was given for the uncapped height, and the block that had
-           * just been shrunk still reached past the caption — the arithmetic was
-           * right about a layout that no longer existed.
-           */
-          content.style.transform = "none";
-          const capped = content.getBoundingClientRect().height;
-          if (capped > available) {
-            content.style.transform = `scale(${Math.max(0.5, (available * 0.98) / capped)})`;
+        const picture = card.querySelector<HTMLElement>(".scene-image, .scene-sim");
+        if (picture && measure() > available) {
+          card.setAttribute("data-small-figure", "true");
+          if (measure() > available) {
+            card.removeAttribute("data-small-figure");
+            card.setAttribute("data-no-figure", "true");
           }
         }
-        // No width compensation here, and the reason is worth keeping: widening
-        // the column to `100 / scale` percent does undo the narrowing, but the
-        // children are sized in percentages of it — a heading capped at `86%`
-        // then measured 114% of the card and ran off the side. A slide that is
-        // scaled also reads as a slide pulled back a little, which is honest
-        // about what happened; a heading hanging over the edge is not.
+
+        const remaining = measure();
+        if (remaining > available) {
+          // Last-resort uniform scale only if even the smallest `--slide-fit`
+          // step still exceeds the card height.
+          const scale = Math.max(0.7, (available * 0.98) / remaining);
+          content.style.transformOrigin = "top center";
+          content.style.transform = `scale(${scale})`;
+          if (scale * remaining > available) {
+            card.setAttribute("data-crowded", "true");
+            content.style.maxHeight = "";
+          }
+        } else {
+          content.style.maxHeight = "";
+        }
       });
     };
 
@@ -795,10 +778,10 @@ export function GsapSlideStage({
               </header>
 
               {isSplit ? (
-                <div className="scene-split relative z-10 grid w-full max-w-[92%] items-start gap-x-[5%] sm:grid-cols-2">
+                <div className="scene-split relative z-10 grid w-full items-start gap-x-[5%] sm:grid-cols-2">
                   {layout === "image-left" ? (
                     <>
-                      <div className="scene-split-figure flex items-center justify-center self-center min-h-0 w-full">
+                      <div className="scene-split-figure flex items-center justify-center self-start min-h-0 w-full">
                         {figure}
                       </div>
                       <div className="scene-split-text flex flex-col justify-start min-h-0 w-full">
@@ -810,7 +793,7 @@ export function GsapSlideStage({
                       <div className="scene-split-text flex flex-col justify-start min-h-0 w-full">
                         {text}
                       </div>
-                      <div className="scene-split-figure flex items-center justify-center self-center min-h-0 w-full">
+                      <div className="scene-split-figure flex items-center justify-center self-start min-h-0 w-full">
                         {figure}
                       </div>
                     </>

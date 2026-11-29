@@ -859,7 +859,7 @@
      bottom — which is silent content loss, the one failure a slide cannot have. */
   .scene-bullet {
     font-size: calc(1.35cqw * var(--slide-fit, 1));
-    padding: 1.1cqw 1.4cqw;
+    padding: calc(1.05cqw * var(--slide-fit, 1)) calc(1.4cqw * var(--slide-fit, 1));
     border-radius: 0.85cqw;
     background: var(--slide-bg-sunk);
     border: 1px solid color-mix(in srgb, var(--slide-rule) 85%, transparent);
@@ -888,7 +888,7 @@
 
   .scene-step {
     font-size: calc(1.4cqw * var(--slide-fit, 1));
-    padding: 0.75cqw 0;
+    padding: calc(0.7cqw * var(--slide-fit, 1)) 0;
     border-top: 1px solid var(--slide-rule);
     color: var(--slide-ink-soft);
   }
@@ -2010,8 +2010,8 @@
   }
 
   .scene-formula {
-    font-size: 2.6cqw;
-    padding: 0.9cqw;
+    font-size: calc(2.4cqw * var(--slide-fit, 1));
+    padding: calc(0.9cqw * var(--slide-fit, 1));
     color: var(--slide-ink);
     /* A display-mode KaTeX block is one unbreakable line of a fixed height, so
        on a short slide it is the element that pushes everything below it off
@@ -2424,8 +2424,8 @@
     grid-template-columns: 1fr 1fr;
     gap: 4cqw;
     width: 100%;
-    max-width: 92%;
-    margin-inline: auto;
+    max-width: 100%;
+    margin-inline: 0;
     align-items: start;
     flex: 0 0 auto;
   }
@@ -2488,6 +2488,16 @@
     gap: 1.2cqw;
     min-height: 0;
     width: 100%;
+  }
+
+  .scene-split .scene-figure-container .scene-zoom {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .scene-split .scene-formula {
+    font-size: clamp(0.85rem, 1.7cqw, 2.1cqw);
+    overflow-x: auto;
   }
 
   .scene-split-figure {

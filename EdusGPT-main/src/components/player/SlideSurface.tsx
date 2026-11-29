@@ -519,16 +519,16 @@ export function SlideSurface({
             ) : null}
             {head}
             {split ? (
-              <div className="scene-split relative z-10 grid w-full max-w-[86%] items-start gap-x-[5%] sm:grid-cols-2">
+              <div className="scene-split relative z-10 grid w-full items-start gap-x-[5%] sm:grid-cols-2">
                 {layout === "image-left" ? (
                   <>
-                    <figure className="scene-split-figure self-center">{figure}</figure>
+                    <figure className="scene-split-figure self-start">{figure}</figure>
                     <div className="scene-split-text">{text}</div>
                   </>
                 ) : (
                   <>
                     <div className="scene-split-text">{text}</div>
-                    <figure className="scene-split-figure self-center">{figure}</figure>
+                    <figure className="scene-split-figure self-start">{figure}</figure>
                   </>
                 )}
               </div>
