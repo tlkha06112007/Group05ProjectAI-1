@@ -94,8 +94,14 @@ function probe(
  * than trusted. `EDUSGPT_PYTHON` overrides everything, which is the escape hatch
  * for a machine where the right interpreter is somewhere unusual.
  */
+const RUNTIME_VENV_PYTHON =
+  process.platform === "win32"
+    ? join(process.cwd(), ".runtime", "venv", "Scripts", "python.exe")
+    : join(process.cwd(), ".runtime", "venv", "bin", "python");
+
 const PYTHON_CANDIDATES: { command: string; args: string[] }[] = [
   { command: process.env.EDUSGPT_PYTHON ?? "", args: [] },
+  { command: existsSync(RUNTIME_VENV_PYTHON) ? RUNTIME_VENV_PYTHON : "", args: [] },
   { command: "python", args: [] },
   { command: "py", args: ["-3"] },
   { command: "python3", args: [] },
