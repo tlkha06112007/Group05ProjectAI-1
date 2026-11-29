@@ -6,7 +6,20 @@
 // question" or "the room sat through a blank slide".
 //
 // Run with: node --experimental-strip-types --no-warnings scripts/check-quiz-gate.mjs
-import { quizHold, quizPraiseTier, quizQuestionTarget, quizQuestionsOf, quizReadSeconds, splitBankQuestions, spreadCorrectAnswers } from "../src/lib/lesson/quiz.ts";
+import {
+  cleanQuizExplanation,
+  cleanQuizOptionText,
+  cleanQuizQuestion,
+  quizHold,
+  quizPraiseTier,
+  quizQuestionTarget,
+  quizQuestionsOf,
+  quizReadSeconds,
+  sanitizeQuizQuestion,
+  splitBankQuestions,
+  spreadCorrectAnswers,
+  CJK_CHAR_REGEX,
+} from "../src/lib/lesson/quiz.ts";
 import { mindmapFreshFrom, mindmapSnapshot } from "../src/lib/lesson/mindmap.ts";
 import { coerceLesson } from "../src/lib/lesson/validate.ts";
 
@@ -457,6 +470,49 @@ check(
   "a quiz with multiple correct flags normalizes to one",
   malformedAnswers?.scenes?.[1]?.quiz?.options?.filter((o) => o.isCorrect).length === 1 &&
     malformedAnswers?.scenes?.[1]?.quiz?.options?.[0]?.isCorrect === true,
+);
+
+// --- Mandatory language rules: Vietnamese standard, 0 CJK, CS terms preserved ---
+const cjkQuestion = "下列关于8-bit signed register溢出 (overflow) 与 carry 的说法，正确的是：";
+const cleanQ = cleanQuizQuestion(cjkQuestion);
+check("cleanQuizQuestion removes all CJK", !CJK_CHAR_REGEX.test(cleanQ));
+check("cleanQuizQuestion keeps CS English terms (8-bit, signed, register, overflow, carry)",
+  cleanQ.includes("8-bit") && cleanQ.includes("signed") && cleanQ.includes("register") && cleanQ.includes("overflow") && cleanQ.includes("carry")
+);
+
+const cjkOptA = "选项A: 当发生 overflow 时，register Lưu giá trị sai";
+const cleanOptTextA = cleanQuizOptionText(cjkOptA, 0);
+check("cleanQuizOptionText removes CJK and option prefix", !CJK_CHAR_REGEX.test(cleanOptTextA) && !cleanOptTextA.startsWith("选项A"));
+check("cleanQuizOptionText keeps CS terms (overflow, register)", cleanOptTextA.includes("overflow") && cleanOptTextA.includes("register"));
+
+const cjkOptB = "正确";
+check("cleanQuizOptionText translates standalone 正确 to Chính xác", cleanQuizOptionText(cjkOptB, 1) === "Chính xác");
+
+const cjkOptC = "错误";
+check("cleanQuizOptionText translates standalone 错误 to Sai", cleanQuizOptionText(cjkOptC, 2) === "Sai");
+
+const cjkExp = "正确。因为 8-bit unsigned bit overflow xảy ra khi carry out = 1.";
+const cleanExp = cleanQuizExplanation(cjkExp, true, cleanOptTextA);
+check("cleanQuizExplanation removes all CJK", !CJK_CHAR_REGEX.test(cleanExp));
+check("cleanQuizExplanation preserves CS English terms (8-bit, unsigned, bit, overflow, carry)",
+  cleanExp.includes("8-bit") && cleanExp.includes("unsigned") && cleanExp.includes("bit") && cleanExp.includes("overflow") && cleanExp.includes("carry")
+);
+check("cleanQuizExplanation translates 正确 prefix to Vietnamese", cleanExp.startsWith("Chính xác. "));
+
+const rawBadQ = {
+  question: "题目1：关于 CPU register and carry bit",
+  options: [
+    { id: "1", text: "选项A: overflow flag is set", isCorrect: true, explanation: "正确。这是因为 register overflow." },
+    { id: "2", text: "选项B: signed number", isCorrect: false, explanation: "错误。不是 signed." },
+  ],
+};
+const sanitizedFullQ = sanitizeQuizQuestion(rawBadQ, 1);
+check("sanitizeQuizQuestion purges all CJK from question", !CJK_CHAR_REGEX.test(sanitizedFullQ.question));
+check("sanitizeQuizQuestion purges all CJK from option texts", sanitizedFullQ.options.every((o) => !CJK_CHAR_REGEX.test(o.text)));
+check("sanitizeQuizQuestion purges all CJK from explanations", sanitizedFullQ.options.every((o) => !CJK_CHAR_REGEX.test(o.explanation || "")));
+check("sanitizeQuizQuestion preserves English technical terms in question, options, explanations",
+  sanitizedFullQ.question.includes("CPU") && sanitizedFullQ.question.includes("register") && sanitizedFullQ.question.includes("carry bit") &&
+  sanitizedFullQ.options[0].text.includes("overflow") && sanitizedFullQ.options[0].explanation.includes("register overflow")
 );
 
 console.log(failures === 0 ? "\nAll quiz gate checks passed." : `\n${failures} check(s) FAILED.`);

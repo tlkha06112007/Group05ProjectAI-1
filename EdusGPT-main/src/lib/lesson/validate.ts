@@ -23,7 +23,7 @@ import { DEFAULT_SLIDE_PATTERN, DEFAULT_SLIDE_THEME, isSlidePattern } from "./th
 import { DEFAULT_SLIDE_MOTION, isSlideMotion } from "./motion.ts";
 import { SLIDE_ICON_NAMES } from "./types.ts";
 import { MAX_LESSON_SCENES } from "./presentation-styles.ts";
-import { cleanQuizExplanation } from "./quiz.ts";
+import { cleanQuizExplanation, cleanQuizOptionText, cleanQuizQuestion } from "./quiz.ts";
 
 /** Defensive validation for anything that arrives over HTTP or from localStorage. */
 
@@ -233,7 +233,8 @@ function coerceQuizOptions(value: unknown, keepCjk = false): QuizOption[] {
   return value
     .filter((opt): opt is Record<string, unknown> => Boolean(opt && typeof opt === "object"))
     .map((opt, optIdx) => {
-      const text = asString(opt.text, `Lựa chọn ${optIdx + 1}`);
+      const rawText = asString(opt.text, `Lựa chọn ${optIdx + 1}`);
+      const text = keepCjk ? rawText : cleanQuizOptionText(rawText, optIdx);
       // Single-choice quizzes expect at most one correct answer; keep the first
       // if the model accidentally flagged multiple.
       const rawCorrect = Boolean(opt.isCorrect);
@@ -324,10 +325,14 @@ export function coerceLesson(input: unknown): Lesson | null {
           .filter((entry): entry is Record<string, unknown> =>
             Boolean(entry && typeof entry === "object"),
           )
-          .map((entry) => ({
-            question: asString(entry.question).trim(),
-            options: coerceQuizOptions(entry.options, keepCjk),
-          }))
+          .map((entry, qIdx) => {
+            const rawQ = asString(entry.question).trim();
+            const question = keepCjk ? rawQ : cleanQuizQuestion(rawQ, qIdx + 1);
+            return {
+              question,
+              options: coerceQuizOptions(entry.options, keepCjk),
+            };
+          })
           .filter((entry) => entry.question.length > 0 && isAnswerableQuizOptions(entry.options))
           .slice(0, 30)
       : [];
@@ -337,8 +342,9 @@ export function coerceLesson(input: unknown): Lesson | null {
     const rawQuizOptions =
       quizRaw && typeof quizRaw === "object" ? coerceQuizOptions(quizRaw.options, keepCjk) : [];
     const quizOptions = isAnswerableQuizOptions(rawQuizOptions) ? rawQuizOptions : [];
+    const rawQuizQ = asString(quizRaw?.question, "Câu hỏi kiểm tra kiến thức:");
     const quiz = quizRaw && typeof quizRaw === "object" && (quizOptions.length >= 2 || questions.length > 0) ? {
-      question: asString(quizRaw.question, "Câu hỏi kiểm tra kiến thức:"),
+      question: keepCjk ? rawQuizQ : cleanQuizQuestion(rawQuizQ),
       options: quizOptions,
       ...(questions.length > 0 ? { questions } : {}),
     } : undefined;

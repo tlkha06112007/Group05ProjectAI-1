@@ -1,9 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { CircleCheck, CircleX, CircleHelp, ArrowRight } from "lucide-react";
 import type { QuizOption, QuizQuestion } from "@/lib/lesson/types";
-import { cleanQuizExplanation, quizPraiseTier, quizQuestionsOf, quizReadSeconds } from "@/lib/lesson/quiz";
+import {
+  cleanQuizExplanation,
+  quizPraiseTier,
+  quizQuestionsOf,
+  quizReadSeconds,
+  sanitizeQuizQuestion,
+} from "@/lib/lesson/quiz";
 import { InlineText } from "./InlineText";
 import { useCopy } from "@/i18n/provider";
 
@@ -89,7 +95,11 @@ const COPY = {
  */
 export function InteractiveQuiz({ sceneId, question, options, questions, autoNextPending, onAnswer }: InteractiveQuizProps) {
   const t = useCopy(COPY);
-  const bank = quizQuestionsOf({ question, options, questions });
+  const rawBank = quizQuestionsOf({ question, options, questions });
+  const bank = useMemo(
+    () => rawBank.map((q, idx) => sanitizeQuizQuestion(q, idx + 1)),
+    [rawBank],
+  );
   const [qIndex, setQIndex] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);

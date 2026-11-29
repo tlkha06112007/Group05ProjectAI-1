@@ -5,7 +5,7 @@ import { sceneKindLabel, type Lesson } from "./types";
 import { type AlignedSentence } from "@/lib/karaoke";
 import { inlineHtml, cleanLatex } from "./inline";
 import { pollinationsImageUrl } from "./pollinations";
-import { cleanQuizExplanation } from "./quiz";
+import { cleanQuizExplanation, sanitizeQuizQuestion } from "./quiz";
 import {
   isDarkTheme,
   resolveSlideTheme,
@@ -425,10 +425,11 @@ type ExportMindmap = NonNullable<Lesson["scenes"][number]["mindmap"]>;
  * its question. Both shapes render: the single-question classic and the bank.
  */
 function quizMarkup(quiz: ExportQuiz): string {
-  const bank: { question: string; options: ExportQuiz["options"] }[] =
+  const rawBank: { question: string; options: ExportQuiz["options"] }[] =
     quiz.questions && quiz.questions.length > 0
       ? quiz.questions
       : [{ question: quiz.question, options: quiz.options }];
+  const bank = rawBank.map((q, idx) => sanitizeQuizQuestion(q, idx + 1));
   return (
     `<div class="quiz">` +
     bank
