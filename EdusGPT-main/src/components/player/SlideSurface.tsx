@@ -522,29 +522,29 @@ export function SlideSurface({
               <div className="scene-split relative z-10 grid w-full max-w-[86%] items-start gap-x-[5%] sm:grid-cols-2">
                 {layout === "image-left" ? (
                   <>
-                    <figure className="scene-split-figure">{figure}</figure>
+                    <figure className="scene-split-figure self-center">{figure}</figure>
                     <div className="scene-split-text">{text}</div>
                   </>
                 ) : (
                   <>
                     <div className="scene-split-text">{text}</div>
-                    <figure className="scene-split-figure">{figure}</figure>
+                    <figure className="scene-split-figure self-center">{figure}</figure>
                   </>
                 )}
               </div>
             ) : scene.kind === "quiz" && scene.quiz ? (
-              <div className="scene-quiz-stage flex flex-col justify-center flex-1 min-h-0 w-full my-auto px-[2%]">
+              <div className="scene-quiz-stage flex flex-col justify-start w-full px-[2%]">
                 {figure}
               </div>
             ) : layout === "full-figure" ? (
-              <div className="scene-full-figure relative z-10 flex flex-col items-center justify-center flex-1 min-h-0 w-full max-w-[92%] mx-auto my-auto space-y-2">
+              <div className="scene-full-figure relative z-10 flex flex-col items-center justify-start w-full max-w-[92%] mx-auto space-y-2">
                 <div className="w-full flex justify-center min-h-0">{figure}</div>
                 {scene.bullets.length > 0 && scene.bullets.length <= 2 ? (
                   <div className="w-full opacity-90">{text}</div>
                 ) : null}
               </div>
             ) : (
-              <div className="scene-standard-body relative z-10 flex flex-col justify-start flex-1 min-h-0 w-full space-y-3">
+              <div className="scene-standard-body relative z-10 flex flex-col justify-start w-full space-y-3">
                 {text}
                 {hasFigure && figure}
               </div>

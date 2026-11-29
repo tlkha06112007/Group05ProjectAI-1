@@ -2426,15 +2426,14 @@
     width: 100%;
     max-width: 92%;
     margin-inline: auto;
-    align-items: center;
-    flex: 1 1 auto;
-    min-height: 0;
+    align-items: start;
+    flex: 0 0 auto;
   }
 
   /*
    * Standard-body: the full-width column holding text then figure in
-   * GsapSlideStage. Without width: 100% the column was sized by its own
-   * content and the text and figure could overlap or be cut off.
+   * GsapSlideStage. Keeping `flex: 0 0 auto` ensures `.scene-fit` measures
+   * its natural height accurately and never collapses it under the header.
    */
   .scene-standard-body {
     display: flex;
@@ -2442,8 +2441,7 @@
     justify-content: flex-start;
     gap: 1.1cqw;
     width: 100%;
-    flex: 1 1 auto;
-    min-height: 0;
+    flex: 0 0 auto;
   }
 
   /*
@@ -2486,7 +2484,7 @@
   .scene-split-text {
     display: flex;
     flex-direction: column;
-    justify-content: center;
+    justify-content: flex-start;
     gap: 1.2cqw;
     min-height: 0;
     width: 100%;

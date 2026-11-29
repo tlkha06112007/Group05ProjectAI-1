@@ -566,7 +566,9 @@ export function GsapSlideStage({
     // how a full slide kept printing its last table row through the caption.
     const observer = new ResizeObserver(fit);
     observer.observe(stage);
-    stage.querySelectorAll<HTMLElement>(".scene-card").forEach((card) => observer.observe(card));
+    stage
+      .querySelectorAll<HTMLElement>(".scene-card, .scene-fit")
+      .forEach((node) => observer.observe(node));
     stage.addEventListener("load", fit, true);
     return () => {
       observer.disconnect();
@@ -793,40 +795,40 @@ export function GsapSlideStage({
               </header>
 
               {isSplit ? (
-                <div className="scene-split relative z-10 grid w-full max-w-[92%] items-center gap-x-[5%] sm:grid-cols-2 flex-1 min-h-0 my-auto">
+                <div className="scene-split relative z-10 grid w-full max-w-[92%] items-start gap-x-[5%] sm:grid-cols-2">
                   {layout === "image-left" ? (
                     <>
-                      <div className="scene-split-figure flex items-center justify-center min-h-0 w-full">
+                      <div className="scene-split-figure flex items-center justify-center self-center min-h-0 w-full">
                         {figure}
                       </div>
-                      <div className="scene-split-text flex flex-col justify-center min-h-0 w-full">
+                      <div className="scene-split-text flex flex-col justify-start min-h-0 w-full">
                         {text}
                       </div>
                     </>
                   ) : (
                     <>
-                      <div className="scene-split-text flex flex-col justify-center min-h-0 w-full">
+                      <div className="scene-split-text flex flex-col justify-start min-h-0 w-full">
                         {text}
                       </div>
-                      <div className="scene-split-figure flex items-center justify-center min-h-0 w-full">
+                      <div className="scene-split-figure flex items-center justify-center self-center min-h-0 w-full">
                         {figure}
                       </div>
                     </>
                   )}
                 </div>
               ) : scene.kind === "quiz" && scene.quiz ? (
-                <div className="scene-quiz-stage flex flex-col justify-center flex-1 min-h-0 w-full my-auto px-[2%]">
+                <div className="scene-quiz-stage flex flex-col justify-start w-full px-[2%]">
                   {figure}
                 </div>
               ) : layout === "full-figure" ? (
-                <div className="scene-full-figure relative z-10 flex flex-col items-center justify-center flex-1 min-h-0 w-full max-w-[92%] mx-auto my-auto space-y-2">
+                <div className="scene-full-figure relative z-10 flex flex-col items-center justify-start w-full max-w-[92%] mx-auto space-y-2">
                   <div className="w-full flex justify-center min-h-0">{figure}</div>
                   {scene.bullets.length > 0 && scene.bullets.length <= 2 ? (
                     <div className="w-full opacity-90">{text}</div>
                   ) : null}
                 </div>
               ) : (
-                <div className="scene-standard-body relative z-10 flex flex-col justify-start flex-1 min-h-0 w-full space-y-3">
+                <div className="scene-standard-body relative z-10 flex flex-col justify-start w-full space-y-3">
                   {text}
                   {hasFigure && figure}
                 </div>
