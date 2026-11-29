@@ -375,7 +375,8 @@ export function GsapSlideStage({
      * behaviour a presenter expects.
      */
     const first = scenes[0];
-    if (first) {
+    const atOpener = timebase.timeRef.current < (lesson.scenes[0]?.duration ?? 0.5);
+    if (first && atOpener) {
       const firstCard = first.querySelector(".scene-card");
       const firstTitle = first.querySelector(".scene-title");
       const firstSub = first.querySelector(".scene-sub");
@@ -400,10 +401,10 @@ export function GsapSlideStage({
       timelineRef.current = null;
       tl.kill();
     };
-    // `timebase` is deliberately not a dependency: rebuilding on every playhead
-    // tick would destroy the very timeline we are scrubbing.
+    // `timebase` and `lesson.voice` are deliberately excluded: rebuilding on every
+    // voice switch or playhead tick destroys the timeline mid-playback.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lesson]);
+  }, [lesson.id, lesson.duration, lesson.fps, lesson.motion, lesson.scenes]);
 
   // --- follow the shared playhead ------------------------------------------
   // `subscribe`/`timeRef` are stable; the `timebase` object is fresh every
@@ -489,8 +490,13 @@ export function GsapSlideStage({
         const content = card.querySelector<HTMLElement>(".scene-fit");
         if (!content) return;
 
+        // Always reset previous crowding/scale state before re-measuring, so entering
+        // fullscreen or resizing clears stale `data-crowded` scrollbars cleanly.
+        card.removeAttribute("data-crowded");
         content.style.transform = "none";
         content.style.width = "";
+        content.style.maxHeight = "";
+        content.style.overflowY = "";
 
         const style = getComputedStyle(card);
         const available =
@@ -498,64 +504,38 @@ export function GsapSlideStage({
           parseFloat(style.paddingTop) -
           parseFloat(style.paddingBottom);
         /*
-         * The rendered height, not `scrollHeight`.
-         *
-         * A flex container's border box is its children's heights plus their gaps
-         * and their margins, and `scrollHeight` does not report that — the rule
-         * between the heading and the list carries a `margin-top` sized in percent
-         * of the slide's width, and going by `scrollHeight` understated the real
-         * height by ~15px. That is enough to put the last table row under the
-         * subtitle while the arithmetic claimed everything fitted. The transform
-         * was reset a line above, so this is the unscaled height.
-         *
-         * And the `max-height: 100%` cap has to come off before that height can
-         * be taken at all: with the cap on, the box can never report more than the
-         * room it was given, so a slide whose blocks add up to more than that
-         * measured as a perfect fit and nothing was scaled — which is how a long
-         * table ended up printed through the caption.
+         * Measure the natural un-capped, un-scaled height of `.scene-fit` so every
+         * child keeps its true flow height and never collapses upward over `.scene-head`.
          */
-        const cap = content.style.maxHeight;
         content.style.maxHeight = "none";
         const natural = content.getBoundingClientRect().height;
-        content.style.maxHeight = cap;
         if (natural <= available || available <= 0) {
-          card.removeAttribute("data-crowded");
+          content.style.maxHeight = "";
           return;
         }
 
-        // Two things are being absorbed here. A safety factor, because the
-        // measurement is taken before the width compensation below is applied and
-        // a slide that is 99% full should still leave the subtitle its air. And
-        // the 0.6 floor, past which the type stops being readable — a slide that
-        // needs shrinking that badly is a lesson-generation problem the prompt
-        // already warns about, not something to paper over here.
         const scale = Math.max(0.6, (available * 0.98) / natural);
         content.style.transformOrigin = "top center";
-        content.style.transform = `scale(${scale})`;
-        // Past that floor there is no scale left to give, so the tables and
-        // diagrams get a box of their own and scroll inside it. Nothing is lost
-        // and the caption keeps its air.
-        if (scale * natural > available) {
-          card.setAttribute("data-crowded", "true");
-          /*
-           * Capping the tables changes the height, so the scale is taken again
-           * over what is actually left. Without this second pass the slide kept
-           * the scale it was given for the uncapped height, and the block that had
-           * just been shrunk still reached past the caption — the arithmetic was
-           * right about a layout that no longer existed.
-           */
-          content.style.transform = "none";
-          const capped = content.getBoundingClientRect().height;
-          if (capped > available) {
-            content.style.transform = `scale(${Math.max(0.5, (available * 0.98) / capped)})`;
-          }
+        if (scale * natural <= available) {
+          // Keep `maxHeight: "none"` while `transform: scale()` fits `natural` inside
+          // `available`: restoring `max-height: 100%` here would squeeze flex children
+          // before scaling and leave empty space below a compressed header/body overlap.
+          content.style.transform = `scale(${scale})`;
+          return;
         }
-        // No width compensation here, and the reason is worth keeping: widening
-        // the column to `100 / scale` percent does undo the narrowing, but the
-        // children are sized in percentages of it — a heading capped at `86%`
-        // then measured 114% of the card and ran off the side. A slide that is
-        // scaled also reads as a slide pulled back a little, which is honest
-        // about what happened; a heading hanging over the edge is not.
+
+        // Still taller than `available` even at the 0.6 floor: cap tables/zoom boxes via
+        // `data-crowded` and re-measure before falling back to scrolling.
+        card.setAttribute("data-crowded", "true");
+        const capped = content.getBoundingClientRect().height;
+        const finalScale = Math.max(0.6, Math.min(1, (available * 0.98) / capped));
+        if (finalScale * capped <= available + 1) {
+          content.style.overflowY = "visible";
+          content.style.transform = `scale(${finalScale})`;
+        } else {
+          content.style.maxHeight = `${Math.floor(available / finalScale)}px`;
+          content.style.transform = `scale(${finalScale})`;
+        }
       });
     };
 
@@ -572,7 +552,7 @@ export function GsapSlideStage({
       observer.disconnect();
       stage.removeEventListener("load", fit, true);
     };
-  }, [lesson]);
+  }, [lesson.id, lesson.scenes, lesson.theme, lesson.pattern]);
 
   return (
     <div className="panel overflow-hidden">
@@ -793,19 +773,19 @@ export function GsapSlideStage({
               </header>
 
               {isSplit ? (
-                <div className="scene-split relative z-10 grid w-full max-w-[92%] items-center gap-x-[5%] sm:grid-cols-2 flex-1 min-h-0 my-auto">
+                <div className="scene-split relative z-10 grid w-full max-w-[92%] gap-x-[5%] sm:grid-cols-2 shrink-0 my-auto">
                   {layout === "image-left" ? (
                     <>
                       <div className="scene-split-figure flex items-center justify-center min-h-0 w-full">
                         {figure}
                       </div>
-                      <div className="scene-split-text flex flex-col justify-center min-h-0 w-full">
+                      <div className="scene-split-text flex flex-col min-h-0 w-full">
                         {text}
                       </div>
                     </>
                   ) : (
                     <>
-                      <div className="scene-split-text flex flex-col justify-center min-h-0 w-full">
+                      <div className="scene-split-text flex flex-col min-h-0 w-full">
                         {text}
                       </div>
                       <div className="scene-split-figure flex items-center justify-center min-h-0 w-full">
@@ -815,18 +795,18 @@ export function GsapSlideStage({
                   )}
                 </div>
               ) : scene.kind === "quiz" && scene.quiz ? (
-                <div className="scene-quiz-stage flex flex-col justify-center flex-1 min-h-0 w-full my-auto px-[2%]">
+                <div className="scene-quiz-stage flex flex-col shrink-0 w-full my-auto px-[2%]">
                   {figure}
                 </div>
               ) : layout === "full-figure" ? (
-                <div className="scene-full-figure relative z-10 flex flex-col items-center justify-center flex-1 min-h-0 w-full max-w-[92%] mx-auto my-auto space-y-2">
+                <div className="scene-full-figure relative z-10 flex flex-col items-center shrink-0 w-full max-w-[92%] mx-auto my-auto space-y-2">
                   <div className="w-full flex justify-center min-h-0">{figure}</div>
                   {scene.bullets.length > 0 && scene.bullets.length <= 2 ? (
                     <div className="w-full opacity-90">{text}</div>
                   ) : null}
                 </div>
               ) : (
-                <div className="scene-standard-body relative z-10 flex flex-col justify-start flex-1 min-h-0 w-full space-y-3">
+                <div className="scene-standard-body relative z-10 flex flex-col justify-start shrink-0 w-full space-y-3">
                   {text}
                   {hasFigure && figure}
                 </div>

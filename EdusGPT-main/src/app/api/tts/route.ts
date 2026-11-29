@@ -1,9 +1,10 @@
 import { gzipSync } from "node:zlib";
 import { NextResponse, type NextRequest } from "next/server";
 import { speak, isVoiceId, pickVoice, DEFAULT_VOICE, VOICES, type LessonVoiceId, type WordMark } from "@/lib/server/tts";
+import { isLocalVoiceId, voiceLanguageOf } from "@/lib/lesson/voices";
 import { pruneCache, readCachedAudio, writeCachedAudio } from "@/lib/server/tts-cache";
 import { readTtsEngine } from "@/lib/server/tts-settings";
-import { localVoiceStatus } from "@/lib/server/tts-local";
+import { localVoiceStatus, modelForLanguage } from "@/lib/server/tts-local";
 import { localVoiceCatalog } from "@/lib/server/local-voices";
 import { clientKey, rateLimit, rejectRemote } from "@/lib/server/guard";
 
@@ -127,7 +128,22 @@ export async function POST(request: NextRequest) {
   // serve it from disk and skip the voice service entirely. The cache is keyed
   // by engine as well, so a teacher who switches engines hears the new one.
   const engine = await readTtsEngine();
-  const cached = await readCachedAudio(text, voice, engine);
+  let cached = await readCachedAudio(text, voice, engine);
+  let cacheEngine: string = engine;
+
+  // When default `engine === "local"` cannot handle this voice on this machine (e.g. no
+  // Piper models installed, or English voice with only Vietnamese local), `speak()` falls
+  // back to cloud and writes under `"cloud"`. Check that cache too instead of re-synthesising.
+  if (!cached && engine === "local" && !isLocalVoiceId(voice)) {
+    const local = await localVoiceStatus();
+    const requestedLang = voiceLanguageOf(voice) ?? "vi";
+    const canSpeakLocal = local.ready && Boolean(modelForLanguage(local.models, requestedLang));
+    if (!canSpeakLocal) {
+      cached = await readCachedAudio(text, voice, "cloud");
+      if (cached) cacheEngine = "cloud";
+    }
+  }
+
   // Header values must be ByteString: a VieNeu preset name carries
   // Vietnamese ("vieneu:turbo:Hải Đăng"), and sending it raw crashes
   // Response construction. Nobody reads this header back, it only rides
@@ -140,7 +156,7 @@ export async function POST(request: NextRequest) {
         "content-length": String(cached.audio.length),
         "cache-control": "no-store",
         "x-tts-voice": voiceHeader,
-        "x-tts-engine": engine,
+        "x-tts-engine": cacheEngine,
         "x-tts-cache": "hit",
         ...(cached.words ? { "x-tts-words": encodeWords(cached.words) } : {}),
       },

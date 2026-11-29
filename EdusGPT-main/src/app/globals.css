@@ -2426,8 +2426,11 @@
     width: 100%;
     max-width: 92%;
     margin-inline: auto;
-    align-items: center;
-    flex: 1 1 auto;
+    /* `safe center` prevents tall text columns from overflowing upward over `.scene-head`
+       when space is tight, and `flex: 1 0 auto` ensures `.scene-split` never shrinks
+       below its content height (the fit pass scales `.scene-fit` cleanly instead). */
+    align-items: safe center;
+    flex: 1 0 auto;
     min-height: 0;
   }
 
@@ -2442,7 +2445,7 @@
     justify-content: flex-start;
     gap: 1.1cqw;
     width: 100%;
-    flex: 1 1 auto;
+    flex: 1 0 auto;
     min-height: 0;
   }
 
@@ -2486,7 +2489,7 @@
   .scene-split-text {
     display: flex;
     flex-direction: column;
-    justify-content: center;
+    justify-content: safe center;
     gap: 1.2cqw;
     min-height: 0;
     width: 100%;

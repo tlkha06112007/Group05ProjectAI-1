@@ -158,6 +158,7 @@ export async function listModels(): Promise<LocalVoiceModel[]> {
 }
 
 let cachedStatus: { at: number; status: LocalVoiceStatus } | null = null;
+let inflightStatus: Promise<LocalVoiceStatus> | null = null;
 /** Probing spawns processes; a panel that polls every few seconds must not. */
 const STATUS_TTL_MS = 30_000;
 
@@ -165,9 +166,19 @@ export async function localVoiceStatus(force = false): Promise<LocalVoiceStatus>
   if (!force && cachedStatus && Date.now() - cachedStatus.at < STATUS_TTL_MS) {
     return cachedStatus.status;
   }
-  const status = await probeStatus();
-  cachedStatus = { at: Date.now(), status };
-  return status;
+  if (!force && inflightStatus) {
+    return inflightStatus;
+  }
+  const run = probeStatus()
+    .then((status) => {
+      cachedStatus = { at: Date.now(), status };
+      return status;
+    })
+    .finally(() => {
+      if (inflightStatus === run) inflightStatus = null;
+    });
+  inflightStatus = run;
+  return run;
 }
 
 /**

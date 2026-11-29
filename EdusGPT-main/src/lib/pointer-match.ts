@@ -42,19 +42,98 @@ export function foldWord(word: string): string {
 export function splitGrammaticalSentences(text: string): string[] {
   const clean = text.replace(/\s+/g, " ").trim();
   if (!clean) return [];
-  const parts = clean.split(/(?<=[.!?…])\s+/);
-  return parts.map((part) => part.trim()).filter((part) => part.length > 0);
+
+  // Protect math/code blocks so decimal points or symbols inside `$...$` / `` `...` ``
+  // never break a grammatical sentence in half.
+  const protectedBlocks: string[] = [];
+  const prefix = "\uE000P";
+  const suffix = "\uE001";
+  const masked = clean.replace(
+    /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\$[^$]+?\$|\\\([\s\S]+?\\\)|`[^`\n]+`)/g,
+    (m) => {
+      const idx = protectedBlocks.length;
+      protectedBlocks.push(m);
+      return `${prefix}${idx}${suffix}`;
+    },
+  );
+
+  const parts = masked.split(/(?<=[.!?…]+["'’”)]*)\s+/);
+  return parts
+    .map((part) =>
+      part
+        .replace(new RegExp(`${prefix}(\\d+)${suffix}`, "g"), (_, idx) => protectedBlocks[Number(idx)] ?? "")
+        .trim(),
+    )
+    .filter((part) => part.length > 0);
 }
 
 /**
- * Function words that carry no pointing information. A sentence shares "và",
- * "của", "những" with every bullet on the slide, so counting them would point
- * at whichever part is longest rather than whichever is being read.
+ * Maps a caption slice index (`splitSentences`) to its enclosing grammatical sentence
+ * index (`splitGrammaticalSentences`) by tracking sequential character offsets in
+ * the normalized narration rather than fragile substring matching.
+ */
+export function mapSliceToSentenceIndex(
+  slices: string[],
+  fullSentences: string[],
+  narration: string,
+  sliceIndex: number,
+): number {
+  if (fullSentences.length <= 1) return 0;
+  const clean = narration.replace(/\s+/g, " ").trim();
+  if (!clean) return 0;
+
+  const fullSpans: Array<{ start: number; end: number }> = [];
+  let cursor = 0;
+  for (const full of fullSentences) {
+    const trimmed = full.trim();
+    const at = clean.indexOf(trimmed, cursor);
+    if (at !== -1) {
+      fullSpans.push({ start: at, end: at + trimmed.length });
+      cursor = at + trimmed.length;
+    } else {
+      const approxLen = Math.max(1, trimmed.length);
+      fullSpans.push({ start: cursor, end: cursor + approxLen });
+      cursor += approxLen;
+    }
+  }
+
+  let sliceCursor = 0;
+  let targetMid = -1;
+  for (let i = 0; i <= sliceIndex && i < slices.length; i += 1) {
+    const trimmed = slices[i].trim();
+    const at = clean.indexOf(trimmed, sliceCursor);
+    if (at !== -1) {
+      if (i === sliceIndex) targetMid = at + Math.floor(trimmed.length / 2);
+      sliceCursor = at + trimmed.length;
+    } else {
+      const approxLen = Math.max(1, trimmed.length);
+      if (i === sliceIndex) targetMid = sliceCursor + Math.floor(approxLen / 2);
+      sliceCursor += approxLen;
+    }
+  }
+
+  if (targetMid >= 0) {
+    for (let f = 0; f < fullSpans.length; f += 1) {
+      if (targetMid <= fullSpans[f].end) return f;
+    }
+    return fullSpans.length - 1;
+  }
+
+  return Math.min(
+    fullSentences.length - 1,
+    Math.floor((sliceIndex / Math.max(1, slices.length)) * fullSentences.length),
+  );
+}
+
+/**
+ * Function words that carry no pointing information. Covers both Vietnamese and English
+ * so English slides don't get spurious IDF boosts from common articles/prepositions.
  */
 export const STOPWORDS = new Set(
-  "la va cua cac nhung mot cai da dang se voi cho tu trong tren duoi nay kia do day ma thi co khong duoc ve nhu hay hoac neu khi de cung rat hon nhat chi con lai vi nen nhung gi nao sao the vay ca moi ay oi nhe nha thua theo giua ngoai sau truoc tai boi den toi qua cung luon van tung phai chung ta ban minh toi em anh no ho cai giu doc vao".split(
-    " ",
-  ),
+  (
+    "la va cua cac nhung mot cai da dang se voi cho tu trong tren duoi nay kia do day ma thi co khong duoc ve nhu hay hoac neu khi de cung rat hon nhat chi con lai vi nen nhung gi nao sao the vay ca moi ay oi nhe nha thua theo giua ngoai sau truoc tai boi den toi qua cung luon van tung phai chung ta ban minh toi em anh no ho cai giu doc vao " +
+    "the is are was were be been being a an and or but in on at to for of with by from as into that this these those it its they them their we our you your can will would should could has have had do does did not only also then than when where which who how what why so if all each every both more most some such about between through over under above below here there"
+  ).split(" "),
 );
 
 /**
@@ -392,8 +471,12 @@ export function scoreCandidates(
     }
   }
 
+  const prevIdx = options?.previousTarget
+    ? candidates.findIndex((c) => c.key === options.previousTarget)
+    : -1;
+
   let best: PointerCandidate | null = null;
-  let bestScore = 0;
+  let bestScore = Number.NEGATIVE_INFINITY;
 
   for (let idx = 0; idx < candidates.length; idx += 1) {
     const candidate = candidates[idx];
@@ -423,14 +506,25 @@ export function scoreCandidates(
       }
     }
 
-    // 3) AI Cue Reinforcement: if author/AI intended this target
-    if (options?.cueTarget && candidate.key === options.cueTarget) {
-      score += 2.5;
+    // 3) AI Cue Alignment: authoritative prior when a specific cue target exists on the slide
+    //    (unless the cue tries to reset to `title` mid-slide after we already moved past it).
+    const isCue = Boolean(options?.cueTarget && candidate.key === options.cueTarget);
+    if (isCue) {
+      score += candidate.key === "title" && prevIdx > 0 ? 1.5 : 12.0;
     }
 
-    // 4) Temporal Continuity Prior: slight preference for holding current or progressing
-    if (options?.previousTarget && candidate.key === options.previousTarget) {
-      score += 0.6;
+    // 4) Monotonic reading-order progression: reward holding or advancing to the next
+    //    element in slide order, and strongly penalize backward jumps caused by repeated terms.
+    if (prevIdx !== -1) {
+      if (idx === prevIdx) {
+        score += 1.2;
+      } else if (idx === prevIdx + 1) {
+        score += 1.8;
+      } else if (idx > prevIdx) {
+        score += 0.3;
+      } else if (!isCue) {
+        score -= 6.0;
+      }
     }
 
     // 5) Rank priority: specific slide elements outrank generic title

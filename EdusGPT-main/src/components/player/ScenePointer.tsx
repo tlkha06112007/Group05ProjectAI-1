@@ -3,11 +3,15 @@
 import { useEffect, useRef, type RefObject } from "react";
 import {
   alignSentences,
-  splitSentences,
   type AlignedSentence,
   type NarrationChannel,
 } from "@/lib/karaoke";
-import { scoreCandidates, splitGrammaticalSentences, type PointerCandidate } from "@/lib/pointer-match";
+import {
+  mapSliceToSentenceIndex,
+  scoreCandidates,
+  splitGrammaticalSentences,
+  type PointerCandidate,
+} from "@/lib/pointer-match";
 import type { Lesson } from "@/lib/lesson/types";
 
 /**
@@ -44,8 +48,13 @@ export function ScenePointer({
   const ringRef = useRef<HTMLDivElement>(null);
   const pingRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef("");
-  const heldRef = useRef<{ scene: number; target: string } | null>(null);
-  const alignedRef = useRef<{ key: string; sentences: AlignedSentence[]; fullSentences: string[] } | null>(null);
+  const heldRef = useRef<{ scene: number; sentence: number; target: string } | null>(null);
+  const alignedRef = useRef<{
+    key: string;
+    sentences: AlignedSentence[];
+    sliceTexts: string[];
+    fullSentences: string[];
+  } | null>(null);
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
 
@@ -120,9 +129,11 @@ export function ScenePointer({
       const cacheKey = `${deckScene.id}:${narration.length}:${marks.length}`;
       let aligned = alignedRef.current;
       if (!aligned || aligned.key !== cacheKey) {
+        const sentences = alignSentences(narration, marks, deckScene.duration);
         aligned = {
           key: cacheKey,
-          sentences: alignSentences(narration, marks),
+          sentences,
+          sliceTexts: sentences.map((s) => s.text),
           fullSentences: splitGrammaticalSentences(narration),
         };
         alignedRef.current = aligned;
@@ -140,24 +151,23 @@ export function ScenePointer({
           if (start <= live.time) chosen = i;
           else break;
         }
-        if (chosen !== -1) sentence = chosen;
-      }
-
-      // Map caption slice to its parent full grammatical sentence
-      const sliceText = sentences[sentence]?.text ?? splitSentences(narration)[sentence] ?? narration;
-      let fullSentenceIndex = 0;
-      if (fullSentences.length > 1) {
-        const trimmedSlice = sliceText.trim();
-        const foundIdx = fullSentences.findIndex((full) => full.includes(trimmedSlice));
-        if (foundIdx !== -1) {
-          fullSentenceIndex = foundIdx;
-        } else {
-          fullSentenceIndex = Math.min(
-            fullSentences.length - 1,
-            Math.floor((sentence / Math.max(1, sentences.length)) * fullSentences.length),
+        if (chosen !== -1) {
+          sentence = chosen;
+        } else if (deckScene.duration > 0) {
+          sentence = Math.min(
+            sentences.length - 1,
+            Math.max(0, Math.floor((live.time / deckScene.duration) * sentences.length)),
           );
         }
       }
+
+      // Map caption slice monotonically to its parent grammatical sentence
+      const fullSentenceIndex = mapSliceToSentenceIndex(
+        aligned.sliceTexts,
+        fullSentences,
+        narration,
+        sentence,
+      );
       const fullSentenceText = fullSentences[fullSentenceIndex] ?? narration;
 
       // Single-scene surfaces (classroom, premiere) paint slide 0
@@ -168,16 +178,33 @@ export function ScenePointer({
         return;
       }
 
-      // AI-generated cue for this full sentence
-      const cue = deckScene.pointer?.[fullSentenceIndex] ?? deckScene.pointer?.[Math.min(fullSentenceIndex, (deckScene.pointer?.length ?? 1) - 1)];
+      // AI-generated cue for this grammatical sentence (scaled if cue count differs)
+      const pointerList = deckScene.pointer ?? [];
+      const cueIndex =
+        pointerList.length === 0
+          ? -1
+          : pointerList.length === fullSentences.length
+            ? fullSentenceIndex
+            : Math.min(
+                pointerList.length - 1,
+                Math.floor((fullSentenceIndex / Math.max(1, fullSentences.length)) * pointerList.length),
+              );
+      const cue = cueIndex >= 0 ? pointerList[cueIndex] : undefined;
 
-      // 1) Match using discriminative algorithm with full sentence text + cue signal
+      // Reset continuity if entering a new scene or scrubbing backwards in the same scene
+      const previousTarget =
+        heldRef.current &&
+        heldRef.current.scene === live.sceneIndex &&
+        fullSentenceIndex >= heldRef.current.sentence
+          ? heldRef.current.target
+          : null;
+
+      // 1) Match using ordered discriminative algorithm with full sentence + cue prior
       let node = matchContent(
         article,
         fullSentenceText,
-        deckScene,
         cue?.target,
-        heldRef.current?.scene === live.sceneIndex ? heldRef.current.target : null,
+        previousTarget,
       );
       let targetKey = node?.dataset.pointerKey ?? null;
       let label: string | undefined = cue?.label;
@@ -192,12 +219,12 @@ export function ScenePointer({
         }
       }
 
-      // 3) Hold previous position on this scene rather than jumping backwards
-      if (!node && heldRef.current?.scene === live.sceneIndex) {
-        const heldNode = resolveTarget(article, heldRef.current.target);
+      // 3) Hold previous position on this scene rather than jumping erratically
+      if (!node && previousTarget) {
+        const heldNode = resolveTarget(article, previousTarget);
         if (heldNode) {
           node = heldNode;
-          targetKey = heldRef.current.target;
+          targetKey = previousTarget;
         }
       }
 
@@ -212,7 +239,7 @@ export function ScenePointer({
         return;
       }
 
-      heldRef.current = { scene: live.sceneIndex, target: targetKey };
+      heldRef.current = { scene: live.sceneIndex, sentence: fullSentenceIndex, target: targetKey };
 
       const stageBox = stage.getBoundingClientRect();
       const box = node.getBoundingClientRect();
@@ -242,8 +269,11 @@ export function ScenePointer({
       dot.style.opacity = "1";
       ring.style.opacity = "1";
 
-      dot.style.transform = `translate(${dotX}px, ${dotY}px)`;
-      ring.style.transform = `translate(${x - 4}px, ${y - 4}px)`;
+      const clampedDotX = Math.max(4, dotX);
+      const ringX = Math.max(2, x - 4);
+      const ringY = Math.max(2, y - 4);
+      dot.style.transform = `translate(${clampedDotX}px, ${dotY}px)`;
+      ring.style.transform = `translate(${ringX}px, ${ringY}px)`;
       ring.style.width = `${box.width + 8}px`;
       ring.style.height = `${box.height + 8}px`;
 
@@ -257,8 +287,8 @@ export function ScenePointer({
         ring.dataset.label = label ?? "";
 
         if (ping) {
-          ping.style.left = `${x - 4}px`;
-          ping.style.top = `${y - 4}px`;
+          ping.style.left = `${ringX}px`;
+          ping.style.top = `${ringY}px`;
           ping.style.width = `${box.width + 8}px`;
           ping.style.height = `${box.height + 8}px`;
           ping.classList.remove("scene-pointer-ping-on");
@@ -306,7 +336,6 @@ interface ContentCandidate extends PointerCandidate {
 function matchContent(
   article: HTMLElement,
   sentenceText: string,
-  scene?: Lesson["scenes"][number],
   cueTarget?: string | null,
   previousTarget?: string | null,
 ): HTMLElement | null {
@@ -344,15 +373,12 @@ function matchContent(
     push(key, article.querySelector<HTMLElement>(selector), 2);
   }
 
-  // Image candidate enriched with prompt/description
+  // Only register rendered images (never the loading/not-found chip or raw generation prompts)
   const imageNode = article.querySelector<HTMLElement>(".scene-image");
-  if (imageNode) {
-    const imgDesc = [
-      imageNode.textContent ?? "",
-      scene?.imagePrompt ?? "",
-      scene?.visualNote ?? "",
-      "hình ảnh minh hoạ sơ đồ",
-    ]
+  if (imageNode && imageNode.querySelector("img, svg")) {
+    const caption = imageNode.querySelector("figcaption")?.textContent ?? "";
+    const alt = imageNode.querySelector("img")?.getAttribute("alt") ?? "";
+    const imgDesc = [alt, caption, "hình ảnh minh hoạ sơ đồ"]
       .filter(Boolean)
       .join(" ");
     push("image", imageNode, 2, imgDesc);
