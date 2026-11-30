@@ -1,9 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { CircleCheck, CircleX, CircleHelp, ArrowRight } from "lucide-react";
 import type { QuizOption, QuizQuestion } from "@/lib/lesson/types";
-import { cleanQuizExplanation, quizPraiseTier, quizQuestionsOf, quizReadSeconds } from "@/lib/lesson/quiz";
+import {
+  cleanQuizExplanation,
+  quizPraiseTier,
+  quizQuestionsOf,
+  quizReadSeconds,
+  sanitizeQuizQuestion,
+} from "@/lib/lesson/quiz";
 import { InlineText } from "./InlineText";
 import { useCopy } from "@/i18n/provider";
 
@@ -12,6 +18,8 @@ interface InteractiveQuizProps {
   sceneId: string;
   question: string;
   options: QuizOption[];
+  /** Lesson output language tag (e.g. "en", "vi") for sanitization fallbacks. */
+  language?: string;
   /**
    * The question bank, when the slide carries several questions. Absent (or a
    * single entry) means the classic one-question slide, which renders exactly
@@ -87,9 +95,13 @@ const COPY = {
  * holds the deck until the student has actually finished thinking — a mid-bank
  * pause would let the room "answer" one question and sail past the rest.
  */
-export function InteractiveQuiz({ sceneId, question, options, questions, autoNextPending, onAnswer }: InteractiveQuizProps) {
+export function InteractiveQuiz({ sceneId, question, options, questions, language, autoNextPending, onAnswer }: InteractiveQuizProps) {
   const t = useCopy(COPY);
-  const bank = quizQuestionsOf({ question, options, questions });
+  const rawBank = quizQuestionsOf({ question, options, questions });
+  const bank = useMemo(
+    () => rawBank.map((q, idx) => sanitizeQuizQuestion(q, idx + 1, language)),
+    [rawBank, language],
+  );
   const [qIndex, setQIndex] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -218,6 +230,7 @@ export function InteractiveQuiz({ sceneId, question, options, questions, autoNex
               rawExp,
               currentOption?.isCorrect,
               correctOption.text,
+              language,
             );
             return exp ? <InlineText text={exp} /> : null;
           })()}

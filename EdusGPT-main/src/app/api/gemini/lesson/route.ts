@@ -19,7 +19,11 @@ import { coerceLesson } from "@/lib/lesson/validate";
 import {
   calculateOptimalQuizPlan,
   cleanQuizExplanation,
+  cleanQuizOptionText,
+  cleanQuizQuestion,
   quizQuestionTarget,
+  sanitizeQuizQuestion,
+  sanitizeQuizQuestions,
   splitBankQuestions,
   spreadCorrectAnswers,
   type QuizAllocationPlan,
@@ -593,9 +597,12 @@ Bạn nhận được bối cảnh bài học và danh sách cảnh theo đúng 
 3. Giải thích ngắn (1-2 câu) vì sao đáp án đúng hoặc sai, giọng thân thiện như đang chữa bài.
 4. Câu hỏi kiểm tra HIỂU, không hỏi vẹt số liệu hay chi tiết vụn.
 5. Trả về MỘT danh sách phẳng: câu quiz chặng trước (mỗi chặng đúng số câu được yêu cầu, liền nhau), rồi đến câu tổng kết.
-6. NGÔN NGỮ: BẮT BUỘC theo đúng ngôn ngữ bài giảng được yêu cầu (100% tiếng Việt nếu bài giảng bằng tiếng Việt). Câu hỏi, tất cả phương án lựa chọn và ĐẶC BIỆT LÀ LỜI GIẢI THÍCH (explanation) PHẢI VIẾT ĐỒNG BỘ THEO ĐÚNG NGÔN NGỮ BÀI GIẢNG. TUYỆT ĐỐI CẤM dùng tiếng Trung/chữ Hán (như 正确, 错误, 因为, 答案, 解释... hay bất kỳ chữ Hán nào) trong trường explanation!
-7. TUYỆT ĐỐI không để ký tự Hán/Nhật/Hàn lọt vào câu chữ (ví dụ sai: "số原子" — đúng: "số nguyên tử").
-8. CÔNG THỨC TOÁN, LÝ, HÓA, BIỂU THỨC: BẮT BUỘC định dạng chuẩn LaTeX và LUÔN bao quanh bằng ký hiệu $ (inline) hoặc $$ (display) trong cả câu hỏi, các phương án lựa chọn và phần giải thích.
+6. QUY TẮC NGÔN NGỮ BẮT BUỘC:
+   - Toàn bộ câu hỏi (question), các lựa chọn đáp án (options) và lời giải (explanation) PHẢI viết ĐÚNG theo ngôn ngữ của bài giảng:
+     + Nếu bài giảng bằng tiếng Anh: viết hoàn toàn bằng tiếng Anh tự nhiên, chuẩn xác.
+     + Nếu bài giảng bằng tiếng Việt: viết bằng tiếng Việt chuẩn, giữ nguyên thuật ngữ tiếng Anh chuyên ngành khi cần (ví dụ: overflow, carry, register, signed, unsigned, bit).
+   - Trừ khi bài giảng dạy chính ngôn ngữ đó, TUYỆT ĐỐI KHÔNG sử dụng bất kỳ ký tự tiếng Trung (汉字 / CJK) nào trong cả câu hỏi, các đáp án A, B, C, D lẫn lời giải!
+7. CÔNG THỨC TOÁN, LÝ, HÓA, BIỂU THỨC: BẮT BUỘC định dạng chuẩn LaTeX và LUÔN bao quanh bằng ký hiệu $ (inline) hoặc $$ (display) trong cả câu hỏi, các phương án lựa chọn và phần giải thích.
    - Ví dụ chuẩn: "$f(x) = x^2$", "$f'(a)$", "$\\lim_{h \\to 0} \\frac{(a+h)^2 - a^2}{h}$", "$\\sqrt{x}$", "$e^{a}$", "$x = 3$", "$\\frac{1}{4}$".
    - Tuyệt đối KHÔNG viết công thức cẩu thả dạng "lim_{h→0} ( (a+h)^2 - a^2 ) / h" hay "x^2" trần trụi không có dấu $.
 
@@ -704,6 +711,7 @@ function bankPrompt(
     "",
     "# Yêu cầu cho lượt này",
     `${checkpointRules}- ${finalTarget} câu tiếp theo là quiz TỔNG KẾT, trải đều cả bài.`,
+    "- QUY TẮC NGÔN NGỮ BẮT BUỘC: Toàn bộ câu hỏi (question), các lựa chọn đáp án (options) và lời giải (explanation) PHẢI viết đúng theo ngôn ngữ của bài giảng (bài tiếng Anh viết hoàn toàn bằng tiếng Anh; bài tiếng Việt viết tiếng Việt chuẩn và giữ thuật ngữ tiếng Anh chuyên ngành khi cần). Trừ khi bài giảng dạy chính ngôn ngữ đó, TUYỆT ĐỐI KHÔNG để lọt ký tự tiếng Trung (汉字 / CJK) vào câu hỏi, đáp án A, B, C, D hay lời giải.",
     "- Sơ đồ: 4-6 nhánh phủ cả bài theo thứ tự học, nhãn 2-5 từ, mỗi nhánh 2-4 gạch đầu dòng ngắn.",
   ].join("\n");
 }
@@ -786,7 +794,11 @@ mà không có slide trước thì vẫn hiểu trọn vẹn.
   + Không markdown, không LaTeX, không đọc ký hiệu vụn. TUYỆT ĐỐI không lặp lại cụm từ.
   + Nếu "duration" dài hơn 12 giây, giảng giải kỹ càng, chi tiết — đừng nói vắn tắt cho xong.
 - Nếu loại cảnh là "quiz": BẮT BUỘC trả "quiz" gồm câu hỏi kiểm tra độ hiểu sâu + đúng 4 phương án,
-  mỗi phương án có isCorrect và explanation chi tiết bằng đúng ngôn ngữ bài giảng (100% tiếng Việt nếu bài giảng bằng tiếng Việt). BẮT BUỘC toàn bộ câu hỏi, các phương án và explanation PHẢI đồng bộ theo đúng ngôn ngữ bài giảng, TUYỆT ĐỐI CẤM dùng tiếng Trung hay chữ Hán (như 正确, 错误, 因为...) trong lời giải thích! Mọi công thức toán/lý/hóa trong câu hỏi, đáp án và giải thích phải định dạng chuẩn LaTeX kẹp trong $...$ (ví dụ: "$f'(x)=2x$", "$\\frac{a}{b}$", "$\\lim_{h \\to 0}$").
+  mỗi phương án có isCorrect và explanation chi tiết.
+  QUY TẮC NGÔN NGỮ BẮT BUỘC CHO QUIZ:
+  + Toàn bộ câu hỏi (question), các lựa chọn đáp án (options) và lời giải (explanation) PHẢI viết ĐÚNG theo ngôn ngữ của bài giảng (bài tiếng Anh viết bằng tiếng Anh; bài tiếng Việt viết tiếng Việt chuẩn và giữ thuật ngữ tiếng Anh chuyên ngành khi cần như overflow, carry, register, signed, unsigned, bit).
+  + Trừ khi bài giảng dạy chính ngôn ngữ đó, TUYỆT ĐỐI KHÔNG sử dụng bất kỳ ký tự tiếng Trung (汉字 / CJK) nào trong cả câu hỏi, các đáp án A, B, C, D lẫn lời giải.
+  + Mọi công thức toán/lý/hóa trong câu hỏi, đáp án và giải thích phải định dạng chuẩn LaTeX kẹp trong $...$ (ví dụ: "$f'(x)=2x$", "$\\frac{a}{b}$", "$\\lim_{h \\to 0}$").
 - Nếu loại cảnh là "simulation3d": BẮT BUỘC trả "simulation3d" với "type" hợp lệ.
 
 # Cách dùng hình thức trình bày
@@ -2050,15 +2062,29 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
           }
         }
 
-        // Sanitize any standalone quiz options generated during Stage 2
+        // Sanitize any standalone quiz questions & options generated during Stage 2
         for (const scene of scenes) {
           if (scene.kind === "quiz" && scene.quiz) {
-            const quizObj = scene.quiz as { options?: QuizOption[] };
+            const quizObj = scene.quiz as {
+              question?: string;
+              options?: QuizOption[];
+              questions?: QuizQuestion[];
+            };
+            if (typeof quizObj.question === "string") {
+              quizObj.question = cleanQuizQuestion(quizObj.question, undefined, language);
+            }
             if (Array.isArray(quizObj.options)) {
-              quizObj.options = quizObj.options.map((opt) => ({
-                ...opt,
-                explanation: cleanQuizExplanation(opt.explanation, opt.isCorrect, opt.text),
-              }));
+              quizObj.options = quizObj.options.map((opt, optIdx) => {
+                const cleanText = cleanQuizOptionText(opt.text, optIdx, language);
+                return {
+                  ...opt,
+                  text: cleanText,
+                  explanation: cleanQuizExplanation(opt.explanation, opt.isCorrect, cleanText, language),
+                };
+              });
+            }
+            if (Array.isArray(quizObj.questions)) {
+              quizObj.questions = sanitizeQuizQuestions(quizObj.questions, language);
             }
           }
         }
@@ -2084,22 +2110,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
                 q.options.length >= 2 &&
                 q.options.some((opt) => Boolean(opt?.isCorrect)),
             )
-            .map((q) => {
-              let seenCorrect = false;
-              return {
-                ...q,
-                question: q.question.trim(),
-                options: q.options.map((opt) => {
-                  const isCorrect = Boolean(opt.isCorrect) && !seenCorrect;
-                  if (isCorrect) seenCorrect = true;
-                  return {
-                    ...opt,
-                    isCorrect,
-                    explanation: cleanQuizExplanation(opt.explanation, isCorrect, opt.text),
-                  };
-                }),
-              };
-            });
+            .map((q, idx) => sanitizeQuizQuestion(q, idx + 1, language));
           // The model put every correct answer first in a real run (18/18) —
           // a bank anyone beats by always pressing A. Rotate before the split;
           // the rotation index follows the flat list's order.

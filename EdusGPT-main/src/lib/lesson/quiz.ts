@@ -297,89 +297,361 @@ export function spreadCorrectAnswers(questions: QuizQuestion[]): QuizQuestion[] 
 }
 
 /**
- * Detects and purges Chinese / Han characters that occasionally leak into quiz explanations
- * from multilingual LLMs (such as Qwen, DeepSeek, GLM, etc.).
- *
- * When the lesson is in Vietnamese, models sometimes prefix explanations with
- * "正确。" or "错误。" or write Chinese sentences ("因为...", "解释：...").
- * This function translates common Chinese markers into natural Vietnamese, strips
- * remaining CJK ideographs, and ensures students ALWAYS receive a clean, friendly Vietnamese
- * explanation.
+ * Regular expressions to detect and purge Han (Chinese), Japanese kana, Korean hangul,
+ * and CJK symbols / punctuation (such as 【, 】, 、, 。, ：, etc.) from quizzes.
+ */
+export const CJK_CHAR_REGEX =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff01-\uff60]/u;
+export const CJK_RUN_GLOBAL =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff01-\uff60]+/gu;
+
+function isCjkLanguage(language?: string): boolean {
+  const tag = (language ?? "").trim().toLowerCase();
+  return (
+    tag === "zh" ||
+    tag.startsWith("zh-") ||
+    tag === "ja" ||
+    tag.startsWith("ja-") ||
+    tag === "ko" ||
+    tag.startsWith("ko-")
+  );
+}
+
+function isVietnameseLanguage(language?: string): boolean {
+  const tag = (language ?? "").trim().toLowerCase();
+  return !tag || tag === "vi" || tag.startsWith("vi-");
+}
+
+function collapsePunctuationSpaces(text: string): string {
+  return text
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+([.,!?:;])/g, "$1")
+    .trim();
+}
+
+function applyReplacements(text: string, pairs: readonly [RegExp, string][]): string {
+  let out = text;
+  for (const [regex, repl] of pairs) {
+    out = out.replace(regex, repl);
+  }
+  return out;
+}
+
+/**
+ * Normalizes fullwidth CJK punctuation marks into standard Latin/Vietnamese punctuation.
+ */
+function normalizeCjkPunctuation(text: string): string {
+  return text
+    .replace(/：/g, ": ")
+    .replace(/，/g, ", ")
+    .replace(/？/g, "? ")
+    .replace(/！/g, "! ")
+    .replace(/；/g, "; ")
+    .replace(/（/g, " (")
+    .replace(/）/g, ") ")
+    .replace(/[【〔《「『]/g, "[")
+    .replace(/[】〕》」』]/g, "]")
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/、/g, ", ")
+    .replace(/。/g, ". ");
+}
+
+/**
+ * Cleans generic quiz text: purges leaked CJK characters, normalizes whitespace,
+ * and preserves Vietnamese and English technical terms (e.g. overflow, carry,
+ * register, signed, unsigned, bit) when the lesson is not a CJK language lesson.
+ */
+export function cleanQuizText(
+  text: string | undefined | null,
+  fallback = "",
+  language?: string,
+): string {
+  if (!text || typeof text !== "string") return fallback;
+  if (isCjkLanguage(language)) return text.trim() || fallback;
+
+  let str = normalizeCjkPunctuation(text.trim());
+  if (!CJK_CHAR_REGEX.test(str)) {
+    return str.replace(/\s{2,}/g, " ").trim() || fallback;
+  }
+
+  str = collapsePunctuationSpaces(str.replace(CJK_RUN_GLOBAL, " "));
+  return str || fallback;
+}
+
+/**
+ * Sanitizes a quiz question:
+ * - Preserves CJK text when the lesson language itself is Chinese/Japanese/Korean.
+ * - Otherwise strips any leaked CJK characters while keeping English technical terms.
+ * - Uses a fallback matching the lesson language (Vietnamese or English) if too short.
+ */
+export function cleanQuizQuestion(
+  question: string | undefined | null,
+  index?: number,
+  language?: string,
+): string {
+  const isVi = isVietnameseLanguage(language);
+  const fallback = isVi
+    ? `Câu hỏi kiểm tra kiến thức${index ? ` ${index}` : ""}:`
+    : `Check your understanding${index ? ` ${index}` : ""}:`;
+  if (!question || typeof question !== "string") return fallback;
+  if (isCjkLanguage(language)) return question.trim() || fallback;
+
+  let text = normalizeCjkPunctuation(question.trim());
+
+  if (CJK_CHAR_REGEX.test(text)) {
+    const questionReplacements: [RegExp, string][] = isVi
+      ? [
+          [/^(?:问题|题目|题|选择题|单选题|多选题)[0-9:：.\s]*/u, ""],
+          [/^(?:关于|有关)\s*/gu, "Về "],
+          [/下列说法中?(?:正确| đúng)的是[?？:：\s]*/gu, "Nhận định nào sau đây là chính xác? "],
+          [/下列说法中?(?:错误| sai)的是[?？:：\s]*/gu, "Nhận định nào sau đây là không chính xác? "],
+          [/下列(?:哪个|哪项|哪一个|哪一项)\s*/gu, "Phương án nào sau đây "],
+          [/下列\s*/gu, "Các "],
+          [/什么是\s*/gu, "Khái niệm nào là "],
+          [/正确的是[?？\s]*/gu, "là chính xác? "],
+          [/错误的是[?？\s]*/gu, "là không chính xác? "],
+          [/选项\s*([A-Da-d])/gu, "phương án $1"],
+        ]
+      : [
+          [/^(?:问题|题目|题|选择题|单选题|多选题)[0-9:：.\s]*/u, ""],
+          [/^(?:关于|有关)\s*/gu, "Regarding "],
+          [/下列说法中?正确的是[?？:：\s]*/gu, "Which of the following statements is correct? "],
+          [/下列说法中?错误的是[?？:：\s]*/gu, "Which of the following statements is incorrect? "],
+          [/下列(?:哪个|哪项|哪一个|哪一项)\s*/gu, "Which of the following "],
+          [/下列\s*/gu, "The following "],
+          [/什么是\s*/gu, "What is "],
+          [/正确的是[?？\s]*/gu, "is correct? "],
+          [/错误的是[?？\s]*/gu, "is incorrect? "],
+          [/选项\s*([A-Da-d])/gu, "option $1"],
+        ];
+
+    text = applyReplacements(text, questionReplacements);
+    text = collapsePunctuationSpaces(text.replace(CJK_RUN_GLOBAL, " "));
+  }
+
+  return text.length < 5 ? fallback : text;
+}
+
+/**
+ * Sanitizes an option text (A, B, C, D):
+ * - Removes leading redundant labels like "A.", "选项A:", "A、".
+ * - Preserves CJK text if the lesson itself is Chinese/Japanese/Korean.
+ * - Otherwise strips leaked CJK characters while keeping English technical terms.
+ */
+export function cleanQuizOptionText(
+  text: string | undefined | null,
+  optionIndex?: number,
+  language?: string,
+): string {
+  const isVi = isVietnameseLanguage(language);
+  const letter = String.fromCharCode(65 + (optionIndex ?? 0));
+  const fallback = isVi ? `Phương án ${letter}` : `Option ${letter}`;
+  if (!text || typeof text !== "string") return fallback;
+  if (isCjkLanguage(language)) return text.trim() || `Option ${letter}`;
+
+  let str = normalizeCjkPunctuation(text.trim());
+
+  // Remove redundant leading option letters / labels
+  str = str.replace(/^(?:选项|Option)\s*[A-Da-d][\s:：.、-]*/i, "");
+  str = str.replace(/^[A-Da-d][\s:：.、-]+/, "");
+
+  if (CJK_CHAR_REGEX.test(str)) {
+    const optionReplacements: [RegExp, string][] = isVi
+      ? [
+          [/^正确[。!.]*$/u, "Chính xác"],
+          [/^错误[。!.]*$/u, "Sai"],
+          [/^是的[。!.]*$/u, "Đúng"],
+          [/^不是[。!.]*$/u, "Không đúng"],
+          [/^以上都对[。!.]*$|^以上皆是[。!.]*$|^以上说法都正确[。!.]*$/u, "Tất cả các phương án trên đều đúng"],
+          [/^以上都错[。!.]*$|^以上皆非[。!.]*$|^以上说法都错误[。!.]*$/u, "Tất cả các phương án trên đều sai"],
+          [/^A和B都对[。!.]*$/u, "Cả A và B đều đúng"],
+          [/^无法确定[。!.]*$/u, "Không thể xác định"],
+          [/正确/gu, "Đúng"],
+          [/错误/gu, "Sai"],
+        ]
+      : [
+          [/^正确[。!.]*$/u, "Correct"],
+          [/^错误[。!.]*$/u, "Incorrect"],
+          [/^是的[。!.]*$/u, "True"],
+          [/^不是[。!.]*$/u, "False"],
+          [/^以上都对[。!.]*$|^以上皆是[。!.]*$|^以上说法都正确[。!.]*$/u, "All of the above"],
+          [/^以上都错[。!.]*$|^以上皆非[。!.]*$|^以上说法都错误[。!.]*$/u, "None of the above"],
+          [/^A和B都对[。!.]*$/u, "Both A and B"],
+          [/^无法确定[。!.]*$/u, "Cannot be determined"],
+          [/正确/gu, "Correct"],
+          [/错误/gu, "Incorrect"],
+        ];
+
+    str = applyReplacements(str, optionReplacements);
+    str = collapsePunctuationSpaces(str.replace(CJK_RUN_GLOBAL, " "));
+  }
+
+  return str.length < 1 ? fallback : str;
+}
+
+function defaultQuizExplanation(
+  isCorrect: boolean | undefined,
+  cleanOpt: string,
+  hasOptionText: boolean,
+  isVi: boolean,
+  heavyCjk = false,
+): string {
+  if (hasOptionText) {
+    if (isVi) {
+      return isCorrect
+        ? `Chính xác! "${cleanOpt}" là phương án ${heavyCjk ? "hoàn toàn chính xác" : "đúng"}.`
+        : heavyCjk
+          ? `Chưa chính xác. Đáp án đúng của câu này là: "${cleanOpt}".`
+          : `Chưa chính xác. Đáp án đúng là: "${cleanOpt}".`;
+    }
+    return isCorrect
+      ? `Correct! "${cleanOpt}" is the right answer.`
+      : `Incorrect. The correct answer is: "${cleanOpt}".`;
+  }
+  if (isVi) {
+    return isCorrect
+      ? "Chính xác! Bạn đã chọn đúng phương án."
+      : "Chưa chính xác. Hãy xem lại kiến thức ở các slide trước nhé!";
+  }
+  return isCorrect
+    ? "Correct! Good job."
+    : "Incorrect. Review the earlier slides to check this concept.";
+}
+
+/**
+ * Detects and purges Chinese / Han / CJK characters that leak into quiz explanations
+ * from multilingual LLMs (such as Qwen, DeepSeek, GLM, etc.) when the lesson is not
+ * written in a CJK language, matching the lesson's target language (Vietnamese or English).
  */
 export function cleanQuizExplanation(
   explanation: string | undefined | null,
   isCorrect?: boolean,
   optionText?: string,
+  language?: string,
 ): string {
+  if (isCjkLanguage(language)) {
+    return typeof explanation === "string" ? explanation.trim() : "";
+  }
+
+  const isVi = isVietnameseLanguage(language);
+  const hasOptionText = Boolean(optionText);
+  const cleanOpt = cleanQuizOptionText(optionText, undefined, language);
+
   if (!explanation || typeof explanation !== "string") {
-    if (optionText) {
-      return isCorrect
-        ? `Chính xác! "${optionText}" là phương án đúng.`
-        : `Chưa chính xác. Đáp án đúng là: "${optionText}".`;
-    }
-    return isCorrect
-      ? "Chính xác! Bạn đã chọn đúng phương án."
-      : "Chưa chính xác. Hãy xem lại kiến thức ở các slide trước nhé!";
+    return defaultQuizExplanation(isCorrect, cleanOpt, hasOptionText, isVi);
   }
 
-  let text = explanation.trim();
+  let text = normalizeCjkPunctuation(explanation.trim());
 
-  // Han script character detector
-  const HAS_HAN = /[\u4e00-\u9fff\u3400-\u4dbf]/u;
-  if (!HAS_HAN.test(text)) {
-    return text;
+  if (!CJK_CHAR_REGEX.test(text)) {
+    return text.replace(/\s{2,}/g, " ").trim();
   }
 
-  // 1. Convert common Chinese quiz explanation markers to friendly Vietnamese
-  const replacements: [RegExp, string][] = [
-    [/^(?:正确|回答正确|正确答案|正确选项)[。:：,\s]*/u, "Chính xác. "],
-    [/^(?:错误|回答错误|错误答案|错误选项)[。:：,\s]*/u, "Chưa đúng. "],
-    [/^(?:解析|解释|原因)[。:：\s]*/u, "Lời giải: "],
-    [/^(?:注意|提示)[。:：\s]*/u, "Lưu ý: "],
-    [/(?<=\s|^)因为\s*/gu, "Bởi vì "],
-    [/(?<=\s|^)所以\s*/gu, "Do đó "],
-    [/(?<=\s|^)答案是\s*/gu, "Đáp án là "],
-    [/(?<=\s|^)这是因为\s*/gu, "Đây là vì "],
-    [/(?<=\s|^)不对[。!,\s]*/gu, "Không đúng. "],
-    [/(?<=\s|^)是的[。!,\s]*/gu, "Đúng vậy. "],
-  ];
+  // 1. Convert common Chinese quiz explanation markers into the lesson language
+  const replacements: [RegExp, string][] = isVi
+    ? [
+        [/^(?:正确|回答正确|正确答案|正确选项)[.。:：,，\s]*/u, "Chính xác. "],
+        [/^(?:错误|回答错误|错误答案|错误选项)[.。:：,，\s]*/u, "Chưa chính xác. "],
+        [/^(?:解析|解释|原因)[.。:：,，\s]*/u, "Lời giải: "],
+        [/^(?:注意|提示)[.。:：,，\s]*/u, "Lưu ý: "],
+        [/(?<=\s|^)因为\s*/gu, "Bởi vì "],
+        [/(?<=\s|^)所以\s*/gu, "Do đó "],
+        [/(?<=\s|^)答案是\s*/gu, "Đáp án là "],
+        [/(?<=\s|^)这是因为\s*/gu, "Đây là vì "],
+        [/(?<=\s|^)不对[.。,!，\s]*/gu, "Không đúng. "],
+        [/(?<=\s|^)是的[.。,!，\s]*/gu, "Đúng vậy. "],
+        [/选项\s*([A-Da-d])/gu, "phương án $1"],
+        [/([A-Da-d])\s*选项/gu, "phương án $1"],
+      ]
+    : [
+        [/^(?:正确|回答正确|正确答案|正确选项)[.。:：,，\s]*/u, "Correct. "],
+        [/^(?:错误|回答错误|错误答案|错误选项)[.。:：,，\s]*/u, "Incorrect. "],
+        [/^(?:解析|解释|原因)[.。:：,，\s]*/u, "Explanation: "],
+        [/^(?:注意|提示)[.。:：,，\s]*/u, "Note: "],
+        [/(?<=\s|^)因为\s*/gu, "Because "],
+        [/(?<=\s|^)所以\s*/gu, "Therefore "],
+        [/(?<=\s|^)答案是\s*/gu, "The answer is "],
+        [/(?<=\s|^)这是因为\s*/gu, "This is because "],
+        [/(?<=\s|^)不对[.。,!，\s]*/gu, "Incorrect. "],
+        [/(?<=\s|^)是的[.。,!，\s]*/gu, "That's right. "],
+        [/选项\s*([A-Da-d])/gu, "option $1"],
+        [/([A-Da-d])\s*选项/gu, "option $1"],
+      ];
 
-  for (const [regex, repl] of replacements) {
-    text = text.replace(regex, repl);
-  }
+  text = applyReplacements(text, replacements);
 
-  // Count remaining Chinese characters vs total non-whitespace length
-  const hanChars = (text.match(/[\u4e00-\u9fff\u3400-\u4dbf]/gu) || []).length;
+  // Count remaining CJK characters vs total non-whitespace length
+  const cjkChars = (text.match(CJK_RUN_GLOBAL) || []).reduce((acc, match) => acc + match.length, 0);
   const nonSpaceLen = text.replace(/\s+/g, "").length;
 
-  // 2. If the explanation was predominantly Chinese (> 20% Han characters):
-  // Stripping Han characters would leave incomprehensible fragments.
-  // Instead, replace with a pedagogical Vietnamese explanation!
-  if (nonSpaceLen > 0 && hanChars / nonSpaceLen > 0.2) {
-    if (optionText) {
-      return isCorrect
-        ? `Chính xác! "${optionText}" là phương án hoàn toàn chính xác.`
-        : `Chưa chính xác. Đáp án đúng của câu này là: "${optionText}".`;
-    }
-    return isCorrect
-      ? "Chính xác! Bạn đã nắm rất vững kiến thức này."
-      : "Chưa chính xác. Bạn hãy ôn lại phần lý thuyết ở các slide trước nhé.";
+  // 2. If predominantly Chinese (> 20% CJK), replace with a clean fallback in the lesson language
+  if (nonSpaceLen > 0 && cjkChars / nonSpaceLen > 0.2) {
+    return defaultQuizExplanation(isCorrect, cleanOpt, hasOptionText, isVi, true);
   }
 
-  // 3. Otherwise, strip isolated remaining Han characters and normalize whitespace
-  text = text.replace(/[\u4e00-\u9fff\u3400-\u4dbf]+/gu, " ");
-  text = text.replace(/\s{2,}/g, " ").replace(/\s+([.,!?:;])/g, "$1").trim();
+  // 3. Otherwise strip isolated CJK characters and normalize whitespace
+  text = collapsePunctuationSpaces(text.replace(CJK_RUN_GLOBAL, " "));
 
-  // If text became too short after stripping
   if (text.length < 5) {
-    if (optionText) {
-      return isCorrect
-        ? `Chính xác! "${optionText}" là phương án đúng.`
-        : `Chưa đúng. Đáp án chính xác là: "${optionText}".`;
-    }
-    return isCorrect ? "Chính xác!" : "Chưa chính xác.";
+    return defaultQuizExplanation(isCorrect, cleanOpt, hasOptionText, isVi);
   }
 
   return text;
 }
+
+/**
+ * Sanitizes a full QuizQuestion object according to the lesson language:
+ * - Purges leaked CJK characters on non-CJK lessons while preserving English technical terms.
+ * - Ensures option/explanation fallbacks match the lesson language (Vietnamese or English).
+ * - Guarantees exactly one correct option exists when options are present.
+ */
+export function sanitizeQuizQuestion<T extends { question: string; options: QuizOption[] }>(
+  q: T,
+  questionIndex?: number,
+  language?: string,
+): T {
+  const cleanQ = cleanQuizQuestion(q.question, questionIndex, language);
+  let seenCorrect = false;
+  const rawOptions = Array.isArray(q.options) ? q.options : [];
+  const cleanOptions = rawOptions.map((opt, optIdx) => {
+    const isCorrect = Boolean(opt.isCorrect) && !seenCorrect;
+    if (isCorrect) seenCorrect = true;
+    const cleanText = cleanQuizOptionText(opt.text, optIdx, language);
+    return {
+      ...opt,
+      text: cleanText,
+      isCorrect,
+      explanation: cleanQuizExplanation(opt.explanation, isCorrect, cleanText, language),
+    };
+  });
+
+  // Ensure at least one correct option exists if options are provided
+  if (cleanOptions.length > 0 && !seenCorrect) {
+    cleanOptions[0].isCorrect = true;
+    cleanOptions[0].explanation = cleanQuizExplanation(
+      cleanOptions[0].explanation,
+      true,
+      cleanOptions[0].text,
+      language,
+    );
+  }
+
+  return {
+    ...q,
+    question: cleanQ,
+    options: cleanOptions,
+  };
+}
+
+/**
+ * Sanitizes an array of QuizQuestions.
+ */
+export function sanitizeQuizQuestions(
+  questions: QuizQuestion[],
+  language?: string,
+): QuizQuestion[] {
+  return questions.map((q, idx) => sanitizeQuizQuestion(q, idx + 1, language));
+}
+
 

@@ -703,6 +703,7 @@ export function GsapSlideStage({
                     question={scene.quiz.question}
                     questions={scene.quiz.questions}
                     options={scene.quiz.options}
+                    language={lesson.language}
                     autoNextPending={autoNextPending}
                     onAnswer={handleQuizAnswer}
                   />

@@ -12,7 +12,7 @@ import {
   ChevronLeft,
 } from "lucide-react";
 import type { Lesson, LessonScene } from "@/lib/lesson/types";
-import { cleanQuizExplanation } from "@/lib/lesson/quiz";
+import { cleanQuizExplanation, sanitizeQuizQuestion } from "@/lib/lesson/quiz";
 import { useCopy } from "@/i18n/provider";
 import { InlineText } from "./InlineText";
 
@@ -28,27 +28,39 @@ interface FlatQuizItem {
   }>;
 }
 
-function extractAllQuizzes(scenes: LessonScene[]): FlatQuizItem[] {
+function extractAllQuizzes(scenes: LessonScene[], language?: string): FlatQuizItem[] {
   const items: FlatQuizItem[] = [];
+  let count = 1;
   for (let sIdx = 0; sIdx < scenes.length; sIdx += 1) {
     const s = scenes[sIdx];
     if (s.kind === "quiz" && s.quiz) {
       if (Array.isArray(s.quiz.questions) && s.quiz.questions.length > 0) {
         s.quiz.questions.forEach((q, qIdx) => {
+          const sanitized = sanitizeQuizQuestion(q, count, language);
           items.push({
             id: `quiz-${s.id}-${qIdx}`,
             sceneTitle: s.title,
-            question: q.question,
-            options: q.options || [],
+            question: sanitized.question,
+            options: sanitized.options || [],
           });
+          count += 1;
         });
       } else if (s.quiz.question) {
+        const sanitized = sanitizeQuizQuestion(
+          {
+            question: s.quiz.question,
+            options: s.quiz.options || [],
+          },
+          count,
+          language,
+        );
         items.push({
           id: `quiz-${s.id}`,
           sceneTitle: s.title,
-          question: s.quiz.question,
-          options: s.quiz.options || [],
+          question: sanitized.question,
+          options: sanitized.options || [],
         });
+        count += 1;
       }
     }
   }
@@ -104,7 +116,10 @@ interface QuizModalProps {
 
 export function QuizModal({ open, lesson, onClose }: QuizModalProps) {
   const t = useCopy(COPY);
-  const allQuestions = useMemo(() => extractAllQuizzes(lesson.scenes), [lesson.scenes]);
+  const allQuestions = useMemo(
+    () => extractAllQuizzes(lesson.scenes, lesson.language),
+    [lesson.scenes, lesson.language],
+  );
   const [questions, setQuestions] = useState<FlatQuizItem[]>(allQuestions);
   const [qIndex, setQIndex] = useState(0);
   const [selectedOptId, setSelectedOptId] = useState<string | null>(null);
@@ -387,6 +402,7 @@ export function QuizModal({ open, lesson, onClose }: QuizModalProps) {
                           correctOpt.explanation,
                           chosenOpt?.isCorrect,
                           correctOpt.text,
+                          lesson.language,
                         )}
                       />
                     </p>
