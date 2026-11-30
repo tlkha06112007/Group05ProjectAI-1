@@ -486,6 +486,8 @@ export interface Lesson {
   id: string;
   title: string;
   subject: string;
+  /** Optional list of subject/filter tags assigned in the Library (multi-tag). */
+  tags?: string[];
   grade?: string;
   language: string;
   /**

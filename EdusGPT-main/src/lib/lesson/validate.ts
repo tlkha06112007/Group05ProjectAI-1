@@ -24,6 +24,7 @@ import { DEFAULT_SLIDE_MOTION, isSlideMotion } from "./motion.ts";
 import { SLIDE_ICON_NAMES } from "./types.ts";
 import { MAX_LESSON_SCENES } from "./presentation-styles.ts";
 import { cleanQuizExplanation, cleanQuizOptionText, cleanQuizQuestion } from "./quiz.ts";
+import { normalizeCourseTags } from "../format.ts";
 
 /** Defensive validation for anything that arrives over HTTP or from localStorage. */
 
@@ -495,10 +496,13 @@ export function coerceLesson(input: unknown): Lesson | null {
   const cleanStrings = <T,>(value: T): T =>
     keepCjk ? value : mapStrings(value, stripGluedCjk);
 
+  const coercedTags = Array.isArray(raw.tags) ? normalizeCourseTags(raw.tags) : [];
+
   const lesson = relayoutLesson({
     id: asString(raw.id) || `lesson-${Date.now().toString(36)}`,
     title: cleanStrings(asString(raw.title, "Bài giảng chưa có tên").slice(0, 200)),
     subject: cleanStrings(asString(raw.subject, "Chung").slice(0, 80)),
+    ...(coercedTags.length > 0 ? { tags: cleanStrings(coercedTags) } : {}),
     grade: asString(raw.grade).slice(0, 80) || undefined,
     language,
     fps: Math.min(120, Math.max(12, asNumber(raw.fps, 30))),
