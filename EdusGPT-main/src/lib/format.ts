@@ -84,3 +84,97 @@ export function normalizeVietnameseSearch(str: string): string {
     .toLowerCase()
     .trim();
 }
+
+export interface TagFilterSpec {
+  id: string;
+  terms: string[];
+  isCustom?: boolean;
+}
+
+/** Canonicalize Vietnamese subject variants for comparison ("Vật lí" === "Vật lý"). */
+function normalizeTagKey(str: string): string {
+  return normalizeVietnameseSearch(str)
+    .replace(/\s+/g, " ")
+    .replace(/\bli\b/g, "ly");
+}
+
+/**
+ * Deduplicates and cleans a course's tag list while keeping readable casing.
+ * Falls back to `[fallbackSubject]` for legacy courses that only stored `subject`.
+ */
+export function normalizeCourseTags(
+  tags: unknown,
+  fallbackSubject?: string,
+): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+
+  const pushTag = (raw: unknown) => {
+    if (typeof raw !== "string") return;
+    const clean = raw.trim().slice(0, 80);
+    if (!clean) return;
+    const key = normalizeTagKey(clean);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push(clean);
+  };
+
+  if (Array.isArray(tags)) {
+    for (const item of tags) {
+      pushTag(item);
+      if (out.length >= 12) break;
+    }
+  }
+  if (out.length === 0 && fallbackSubject) {
+    pushTag(fallbackSubject);
+  }
+  return out;
+}
+
+/**
+ * Matches a single course tag string against a filter pill spec.
+ * - Matches ONLY against the course's assigned tags (never its title).
+ * - Custom tags require an exact match against one of their terms.
+ * - Built-in tags match exact terms and legacy prefixes like "Toán 12" when the
+ *   course tag does not exact-match another known filter tag.
+ */
+function courseTagMatchesFilter(
+  courseTag: string,
+  filter: TagFilterSpec,
+  allKnownExactKeys: Set<string>,
+): boolean {
+  const courseKey = normalizeTagKey(courseTag);
+  if (!courseKey) return false;
+
+  const termKeys = filter.terms
+    .map((t) => normalizeTagKey(t))
+    .filter(Boolean);
+
+  if (termKeys.some((term) => courseKey === term)) {
+    return true;
+  }
+
+  if (filter.isCustom || allKnownExactKeys.has(courseKey)) {
+    return false;
+  }
+
+  // Legacy AI-generated subjects like "Toán 12" or "Vật lý đại cương"
+  return termKeys.some((term) => term.length >= 2 && courseKey.startsWith(`${term} `));
+}
+
+/**
+ * Returns true if a course's assigned tags match EVERY active filter pill (AND logic).
+ */
+export function courseMatchesTagFilters(
+  courseTags: string[],
+  filters: TagFilterSpec[],
+  allKnownTerms: string[] = [],
+): boolean {
+  if (filters.length === 0) return true;
+  const knownKeys = new Set(
+    allKnownTerms.map((t) => normalizeTagKey(t)).filter(Boolean),
+  );
+  return filters.every((filter) =>
+    courseTags.some((tag) => courseTagMatchesFilter(tag, filter, knownKeys)),
+  );
+}

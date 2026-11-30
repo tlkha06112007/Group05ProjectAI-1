@@ -6,6 +6,7 @@ import { sanitizeRunLog, type RunLogEntry } from "../lesson/run-log.ts";
 import { decryptText, encryptText } from "./crypto-vault.ts";
 import { deleteTtsCacheForLesson } from "./tts-cache.ts";
 import { pollinationsImageUrl } from "../lesson/pollinations.ts";
+import { normalizeCourseTags } from "../format.ts";
 
 /**
  * Server-side course library with Latin-Chinese AES-256-GCM encryption.
@@ -28,6 +29,7 @@ export interface CourseSummary {
   id: string;
   title: string;
   subject: string;
+  tags: string[];
   grade?: string;
   sceneCount: number;
   duration: number;
@@ -106,6 +108,7 @@ function toSummary(lesson: Lesson, updatedAt: string): CourseSummary {
     id: lesson.id,
     title: lesson.title,
     subject: lesson.subject,
+    tags: normalizeCourseTags(lesson.tags, lesson.subject),
     grade: lesson.grade,
     sceneCount: lesson.scenes.length,
     duration: lesson.duration,
@@ -153,7 +156,12 @@ export async function listCourses(): Promise<CourseSummary[]> {
       try {
         const stats = await fs.stat(filePath);
         const cached = summaryCache.get(name);
-        if (cached && cached.mtimeMs === stats.mtimeMs && cached.summary.firstScene) {
+        if (
+          cached &&
+          cached.mtimeMs === stats.mtimeMs &&
+          cached.summary.firstScene &&
+          Array.isArray(cached.summary.tags)
+        ) {
           return cached.summary;
         }
 
@@ -586,15 +594,34 @@ export async function renameCourse(id: string, title: string): Promise<Lesson | 
 
 export async function updateCourseMeta(
   id: string,
-  updates: { title?: string; subject?: string; grade?: string },
+  updates: { title?: string; subject?: string; tags?: string[]; grade?: string },
 ): Promise<Lesson | null> {
   const lesson = await readCourse(id);
   if (!lesson) return null;
+
+  let nextSubject = lesson.subject;
+  let nextTags = lesson.tags;
+
+  if (updates.tags !== undefined) {
+    const cleaned = normalizeCourseTags(updates.tags);
+    if (cleaned.length > 0) {
+      nextTags = cleaned;
+      nextSubject = cleaned[0];
+    }
+  } else if (updates.subject !== undefined) {
+    const trimmed = updates.subject.trim().slice(0, 100);
+    if (trimmed) {
+      nextSubject = trimmed;
+      nextTags = [trimmed];
+    }
+  }
+
   const next = {
     ...lesson,
     title: updates.title !== undefined ? (updates.title.trim().slice(0, 200) || lesson.title) : lesson.title,
-    subject: updates.subject !== undefined ? (updates.subject.trim().slice(0, 100) || lesson.subject) : lesson.subject,
-    grade: updates.grade !== undefined ? (updates.grade.trim().slice(0, 50) || lesson.grade) : lesson.grade,
+    subject: nextSubject,
+    ...(nextTags && nextTags.length > 0 ? { tags: nextTags } : {}),
+    grade: updates.grade !== undefined ? (updates.grade.trim().slice(0, 50) || undefined) : lesson.grade,
   };
   return saveCourse(next);
 }

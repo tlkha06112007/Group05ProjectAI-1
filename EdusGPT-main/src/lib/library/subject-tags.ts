@@ -205,13 +205,18 @@ export function loadSavedSubjectTags(): SubjectTag[] {
     if (!raw) return DEFAULT_SUBJECT_TAGS;
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length > 0) {
-      // Ensure each tag has a valid color fallback
+      // Ensure each tag has a valid color fallback and repair 1-char broken queries
       const enriched = parsed.map((t: SubjectTag) => {
-        if (!t.color) {
-          const def = DEFAULT_SUBJECT_TAGS.find((d) => d.id === t.id);
-          return { ...t, color: def?.color || "sky" };
-        }
-        return t;
+        const repairedQuery =
+          t.isCustom && t.query && t.query.trim().length === 1 && t.label.trim().length > 1
+            ? t.label.trim()
+            : t.query;
+        const def = DEFAULT_SUBJECT_TAGS.find((d) => d.id === t.id);
+        return {
+          ...t,
+          query: repairedQuery,
+          color: t.color || def?.color || "sky",
+        };
       });
       // Ensure "all" is always the first tag
       const hasAll = enriched.some((t: SubjectTag) => t.id === "all");

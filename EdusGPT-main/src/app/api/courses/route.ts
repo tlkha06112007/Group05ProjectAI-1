@@ -18,7 +18,12 @@ import {
 import { coerceLesson } from "@/lib/lesson/validate";
 import { sanitizeRunLog } from "@/lib/lesson/run-log";
 import { newLessonId } from "@/lib/lesson/types";
-import { normalizeVietnameseSearch } from "@/lib/format";
+import {
+  courseMatchesTagFilters,
+  normalizeCourseTags,
+  normalizeVietnameseSearch,
+  type TagFilterSpec,
+} from "@/lib/format";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,16 +57,56 @@ export async function GET(request: NextRequest) {
 
   const allCourses = await listCourses();
   const qParam = searchParams.get("q") || searchParams.get("search");
+  const tagFiltersParam = searchParams.get("tagFilters");
+  const knownTermsParam = searchParams.get("knownTerms");
   let filteredCourses = allCourses;
 
   if (qParam && qParam.trim()) {
     const term = normalizeVietnameseSearch(qParam);
-    filteredCourses = allCourses.filter((course) => {
+    filteredCourses = filteredCourses.filter((course) => {
       const matchTitle = normalizeVietnameseSearch(course.title).includes(term);
       const matchSubject = normalizeVietnameseSearch(course.subject || "").includes(term);
+      const matchTags = (course.tags || []).some((tag) =>
+        normalizeVietnameseSearch(tag).includes(term),
+      );
       const matchGrade = normalizeVietnameseSearch(course.grade || "").includes(term);
-      return matchTitle || matchSubject || matchGrade;
+      return matchTitle || matchSubject || matchTags || matchGrade;
     });
+  }
+
+  if (tagFiltersParam) {
+    try {
+      const parsed = JSON.parse(tagFiltersParam) as unknown;
+      const knownTerms = knownTermsParam
+        ? (JSON.parse(knownTermsParam) as unknown)
+        : [];
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const filters: TagFilterSpec[] = parsed
+          .filter(
+            (entry): entry is TagFilterSpec =>
+              Boolean(entry && typeof entry === "object" && Array.isArray((entry as TagFilterSpec).terms)),
+          )
+          .map((entry) => ({
+            id: String(entry.id || ""),
+            terms: entry.terms.filter((t): t is string => typeof t === "string"),
+            isCustom: Boolean(entry.isCustom),
+          }));
+        const allKnown = Array.isArray(knownTerms)
+          ? knownTerms.filter((t): t is string => typeof t === "string")
+          : [];
+        if (filters.length > 0) {
+          filteredCourses = filteredCourses.filter((course) =>
+            courseMatchesTagFilters(
+              normalizeCourseTags(course.tags, course.subject),
+              filters,
+              allKnown,
+            ),
+          );
+        }
+      }
+    } catch {
+      // Ignore malformed tagFilters param
+    }
   }
 
   const totalCourses = filteredCourses.length;
@@ -164,6 +209,7 @@ export async function PATCH(request: NextRequest) {
     id?: string;
     title?: string;
     subject?: string;
+    tags?: string[];
     grade?: string;
     action?: string;
     keepQuiz?: boolean;
@@ -190,10 +236,16 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ ok: true, action: "trim", lesson: trimmed });
   }
 
-  if (body.subject !== undefined || body.grade !== undefined || body.title !== undefined) {
+  if (
+    body.tags !== undefined ||
+    body.subject !== undefined ||
+    body.grade !== undefined ||
+    body.title !== undefined
+  ) {
     const lesson = await updateCourseMeta(body.id, {
       title: body.title,
       subject: body.subject,
+      tags: Array.isArray(body.tags) ? body.tags : undefined,
       grade: body.grade,
     });
     if (!lesson) {
