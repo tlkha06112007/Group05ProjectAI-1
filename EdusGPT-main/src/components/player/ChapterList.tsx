@@ -257,24 +257,21 @@ export function ChapterList({
                                   isCurrent ? "text-mist-50" : "text-mist-200"
                                 }`}
                               >
-                                {scene.title}
+                                <InlineText text={scene.title} />
                               </span>
                               <span className="shrink-0 font-mono text-[10px] text-mist-500">
                                 {scene.duration.toFixed(0)}s
                               </span>
                             </div>
 
-                            <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-mist-400">
-                              <span className="rounded bg-ink-800/80 px-1 py-0.2">
+                            <div className="mt-1 flex items-center gap-1.5 text-[10px] text-mist-400">
+                              <span className="shrink-0 whitespace-nowrap rounded bg-ink-800/80 px-1.5 py-0.5 font-medium text-mist-300">
                                 {sceneKindLabel(scene.kind, lang)}
                               </span>
                               {scene.narration ? (
-                                <>
-                                  <span>·</span>
-                                  <span className="truncate italic text-mist-500">
-                                    <InlineText text={scene.narration} />
-                                  </span>
-                                </>
+                                <span className="min-w-0 truncate italic text-mist-500">
+                                  <InlineText text={scene.narration} />
+                                </span>
                               ) : null}
                             </div>
                           </div>

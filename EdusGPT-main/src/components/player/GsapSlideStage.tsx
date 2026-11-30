@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Pause, Play } from "lucide-react";
 import { ensureGsap } from "@/lib/gsap";
 import type { Timebase } from "@/hooks/useTimebase";
 import { sceneIndexAt, sceneKindLabel, defaultSlideLayout, type Lesson, type SlideLayout } from "@/lib/lesson/types";
@@ -65,6 +66,10 @@ interface GsapSlideStageProps {
    * deck on a frozen slide for the rest of the file.
    */
   recording?: boolean;
+  /** Whether the running karaoke subtitle is visible. */
+  showSubtitles?: boolean;
+  /** Transient centered Play/Pause bezel feedback shown when toggling playback. */
+  playFeedback?: { kind: "play" | "pause"; key: number } | null;
 }
 
 /**
@@ -82,13 +87,14 @@ export function GsapSlideStage({
   narration,
   playing,
   recording = false,
+  showSubtitles = true,
+  playFeedback = null,
 }: GsapSlideStageProps) {
   const t = useCopy(COPY);
   const lang = useLang();
   const stageRef = useRef<HTMLDivElement>(null);
   const timelineRef = useRef<gsap.core.Timeline | null>(null);
   const fillRef = useRef<HTMLDivElement>(null);
-  const clockRef = useRef<HTMLSpanElement>(null);
   const directionRef = useRef<HTMLSpanElement>(null);
   /**
    * The playhead writes its status word straight into `directionRef` from a
@@ -440,9 +446,6 @@ export function GsapSlideStage({
       if (fillRef.current) {
         fillRef.current.style.scale = `${Math.min(Math.max(time / total, 0), 1)} 1`;
       }
-      if (clockRef.current) {
-        clockRef.current.textContent = `${formatClock(time, false)} / ${formatClock(total, false)}`;
-      }
       if (directionRef.current) {
         const delta = time - previous;
         previous = time;
@@ -555,8 +558,8 @@ export function GsapSlideStage({
   }, [lesson.id, lesson.scenes, lesson.theme, lesson.pattern]);
 
   return (
-    <div className="panel overflow-hidden">
-      <div className="stage-bar flex flex-wrap items-center justify-between gap-3 border-b border-ink-800 bg-ink-850/70 px-4 py-2.5">
+    <div className="panel overflow-hidden bg-ink-950/70">
+      <div className="stage-bar flex flex-wrap items-center justify-between gap-3 border-b border-ink-800 bg-ink-850/70 px-3.5 py-1.5">
         <div className="flex items-center gap-2.5">
           <span className="flex items-center gap-1.5">
             <span
@@ -571,15 +574,12 @@ export function GsapSlideStage({
         </div>
         <div className="flex items-center gap-3 font-mono text-xs text-mist-400">
           <span ref={directionRef}>⏸ {t.stagePaused}</span>
-          <span ref={clockRef} className="tabular-nums text-brand-600 dark:text-brand-300 font-semibold">
-            00:00.0 / 00:00.0
-          </span>
         </div>
       </div>
 
       <div
         ref={stageRef}
-        className="slide-fitted overflow-hidden"
+        className="slide-fitted overflow-hidden ring-1 ring-ink-700/40"
         // The paper, not a dashboard. The theme is a lesson-level choice made
         // when the lesson was written, and it is the one thing that has to be on
         // this node: every colour below resolves through the variables it sets.
@@ -841,7 +841,7 @@ export function GsapSlideStage({
           being read, not watched — the highlight is only useful while the voice
           is moving through the sentence.
         */}
-        {activeSceneData?.narration ? (
+        {showSubtitles && activeSceneData?.narration ? (
           <div
             className="pointer-events-none absolute inset-x-0 z-20 flex justify-center px-[4%] transition-opacity duration-200 opacity-100"
             style={{ bottom: "calc(var(--slide-caption-track) * 0.12)" }}
@@ -868,6 +868,22 @@ export function GsapSlideStage({
           enabled={lesson.showPointer !== false}
           colorRgb={pointerColorToRgb(lesson.pointerColor)}
         />
+
+        {playFeedback ? (
+          <div
+            key={playFeedback.key}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
+          >
+            <div className="animate-play-bezel flex h-16 w-16 items-center justify-center rounded-full border border-white/20 bg-black/65 text-white shadow-2xl backdrop-blur-[2px] sm:h-20 sm:w-20">
+              {playFeedback.kind === "play" ? (
+                <Play className="h-8 w-8 translate-x-[2px] fill-current sm:h-9 sm:w-9" />
+              ) : (
+                <Pause className="h-8 w-8 fill-current sm:h-9 sm:w-9" />
+              )}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <div className="stage-rail relative h-1 w-full bg-ink-800">

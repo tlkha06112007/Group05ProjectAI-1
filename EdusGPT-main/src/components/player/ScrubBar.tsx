@@ -16,6 +16,7 @@ interface ScrubBarProps {
   lesson: Lesson;
   timebase: Timebase;
   loop: LoopRange;
+  compact?: boolean;
 }
 
 const COPY = {
@@ -46,7 +47,7 @@ const COPY = {
  * capture), chapter bands, and the A→B loop region — i.e. every way a learner
  * expects to "tua đi tua lại".
  */
-export function ScrubBar({ lesson, timebase, loop }: ScrubBarProps) {
+export function ScrubBar({ lesson, timebase, loop, compact = false }: ScrubBarProps) {
   const t = useCopy(COPY);
   const trackRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
@@ -168,12 +169,12 @@ export function ScrubBar({ lesson, timebase, loop }: ScrubBarProps) {
   };
 
   return (
-    <div data-tour="player-scrubbar" className="space-y-2">
-      <div className="relative pt-7">
+    <div data-tour="player-scrubbar" className={compact ? "" : "space-y-2"}>
+      <div className={compact ? "relative pt-4" : "relative pt-7"}>
         <div
           ref={hoverRef}
           data-visible="false"
-          className="pointer-events-none absolute top-0 left-0 -translate-x-1/2 rounded-md border border-ink-600 bg-ink-900/95 px-2 py-0.5 font-mono text-[11px] tabular-nums text-mist-100 opacity-0 transition-opacity duration-100 data-[visible=true]:opacity-100"
+          className="pointer-events-none absolute top-0 left-0 -translate-x-1/2 rounded-md border border-white/15 bg-black/90 px-2 py-0.5 font-mono text-[11px] tabular-nums text-white opacity-0 transition-opacity duration-100 data-[visible=true]:opacity-100"
         />
 
         <div
@@ -190,48 +191,49 @@ export function ScrubBar({ lesson, timebase, loop }: ScrubBarProps) {
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
           onPointerLeave={onPointerLeave}
-          className={`group relative h-12 w-full touch-none select-none ${
+          className={`group relative ${compact ? "h-5" : "h-12"} w-full touch-none select-none ${
             dragging ? "cursor-grabbing" : "cursor-pointer"
           }`}
         >
-          {/* Chapter bands.
-
-              No `text-*` utility on these spans on purpose. A Tailwind utility
-              lives in the `utilities` cascade layer, which outranks the
-              `@layer components` block the three `data-state` colours are
-              written in, so one utility class would pin every chapter to the
-              same colour and the read/unread distinction would never show. The
-              base `.scrub-chapter` rule owns the colour; `data-state` varies it. */}
-          <div className="absolute inset-x-0 top-0 h-4">
-            {lesson.chapters.map((chapter, index) => {
-              const left = clamp((chapter.start / duration) * 100, 0, 100);
-              const width = clamp(
-                ((chapter.end - chapter.start) / duration) * 100,
-                0.8,
-                100 - left,
-              );
-              return (
-                <span
-                  key={chapter.id}
-                  ref={(node) => {
-                    chapterRefs.current[index] = node;
-                  }}
-                  title={chapter.title}
-                  data-state="todo"
-                  style={{ left: `${left}%`, width: `${width}%` }}
-                  className="scrub-chapter absolute top-0 h-4 truncate border-l border-brand-700/70 pl-1.5 text-[10px] font-medium uppercase tracking-wide"
-                >
-                  {chapter.title}
-                </span>
-              );
-            })}
-          </div>
+          {/* Chapter bands (shown above rail in non-compact mode; compact overlay shows chapter in hover tooltip). */}
+          {!compact ? (
+            <div className="absolute inset-x-0 top-0 h-4">
+              {lesson.chapters.map((chapter, index) => {
+                const left = clamp((chapter.start / duration) * 100, 0, 100);
+                const width = clamp(
+                  ((chapter.end - chapter.start) / duration) * 100,
+                  0.8,
+                  100 - left,
+                );
+                return (
+                  <span
+                    key={chapter.id}
+                    ref={(node) => {
+                      chapterRefs.current[index] = node;
+                    }}
+                    title={chapter.title}
+                    data-state="todo"
+                    style={{ left: `${left}%`, width: `${width}%` }}
+                    className="scrub-chapter absolute top-0 h-4 truncate border-l border-brand-700/70 pl-1.5 text-[10px] font-medium uppercase tracking-wide"
+                  >
+                    {chapter.title}
+                  </span>
+                );
+              })}
+            </div>
+          ) : null}
 
           {/* rail */}
-          <div className="absolute inset-x-0 bottom-3 h-1.5 overflow-hidden rounded-full bg-ink-700/60 ring-1 ring-ink-600/30 transition-all duration-150 group-hover:h-2.5">
+          <div
+            className={`absolute inset-x-0 ${
+              compact
+                ? "bottom-1 h-1.5 group-hover:h-2.5 bg-black/50 ring-1 ring-white/45 shadow-sm"
+                : "bottom-3 h-1.5 group-hover:h-2.5 bg-ink-700/60 ring-1 ring-ink-600/30"
+            } overflow-hidden rounded-full transition-all duration-150`}
+          >
             <div
               ref={progressRef}
-              className="absolute inset-y-0 left-0 w-0 bg-gradient-to-r from-brand-500 via-blue-500 to-amber-400 transition-[height]"
+              className="absolute inset-y-0 left-0 w-0 bg-gradient-to-r from-sky-400 via-blue-500 to-amber-400 transition-[height]"
             />
           </div>
 
@@ -243,7 +245,7 @@ export function ScrubBar({ lesson, timebase, loop }: ScrubBarProps) {
                 left: `${clamp((loop.a / duration) * 100, 0, 100)}%`,
                 width: `${clamp(((loop.b - loop.a) / duration) * 100, 0.6, 100)}%`,
               }}
-              className={`absolute bottom-2.5 h-3.5 rounded-sm border-x-2 ${
+              className={`absolute ${compact ? "bottom-1 h-2" : "bottom-2.5 h-3.5"} rounded-sm border-x-2 ${
                 loop.enabled
                   ? "border-gold-300 bg-gold-400/30"
                   : "border-mist-500 bg-mist-500/15"
@@ -258,7 +260,7 @@ export function ScrubBar({ lesson, timebase, loop }: ScrubBarProps) {
               key={scene.id}
               aria-hidden="true"
               style={{ left: `${clamp((scene.start / duration) * 100, 0, 100)}%` }}
-              className="absolute bottom-2.5 h-3.5 w-[2px] bg-ink-950 z-10"
+              className={`absolute ${compact ? "bottom-1 h-2 bg-black/70" : "bottom-2.5 h-3.5 bg-ink-950"} w-[2px] z-10`}
             />
           ))}
 
@@ -266,7 +268,7 @@ export function ScrubBar({ lesson, timebase, loop }: ScrubBarProps) {
           <div
             ref={handleRef}
             style={{ left: "0%" }}
-            className={`absolute bottom-2 h-4 w-4 -translate-x-1/2 rounded-full border-2 border-white dark:border-ink-950 bg-gradient-to-tr from-brand-500 to-amber-400 shadow-lg shadow-brand-500/40 transition-transform duration-100 ${
+            className={`absolute ${compact ? "bottom-0 h-4 w-4" : "bottom-2 h-4 w-4"} -translate-x-1/2 rounded-full border-2 border-white bg-gradient-to-tr from-sky-400 to-amber-400 shadow-lg shadow-black/40 transition-transform duration-100 ${
               dragging ? "scale-125" : "scale-0 group-hover:scale-100"
             }`}
           >
@@ -275,16 +277,14 @@ export function ScrubBar({ lesson, timebase, loop }: ScrubBarProps) {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-mist-500">
-        <span>
-          {lesson.scenes.length} {t.scrubScenes} · {lesson.chapters.length} {t.scrubChapters} ·{" "}
-          {lesson.fps} fps
-        </span>
-        {/* The keyboard cheatsheet lives in the "?" dialog; a permanent hint
-            line under an already-dense timeline was noise. The live region
-            stays so dragging is still announced. */}
-        <span aria-live="polite">{dragging ? t.scrubDragging : null}</span>
-      </div>
+      {!compact ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-mist-400">
+          <span className="font-mono">
+            {lesson.scenes.length} {t.scrubScenes} · {lesson.chapters.length} {t.scrubChapters}
+          </span>
+          <span aria-live="polite">{dragging ? t.scrubDragging : null}</span>
+        </div>
+      ) : null}
     </div>
   );
 }
