@@ -55,6 +55,7 @@ import { getActiveLessonId } from "@/lib/lesson/storage";
 import { getStudentProfile } from "@/lib/student/profile";
 import { resolveSlideTheme } from "@/lib/lesson/themes";
 import { sceneKindLabel } from "@/lib/lesson/types";
+import { InlineText } from "@/components/player/InlineText";
 
 /**
  * The screen's own sentences, in both languages.
@@ -105,6 +106,7 @@ const COPY = {
     metricStreak: "Learning Streak",
     metricLessonsUnit: "lessons",
     metricMinutesUnit: "mins",
+    metricDayUnit: "day",
     metricDaysUnit: "days",
     continueLearning: "Continue recent lesson",
     continueProgress: "Lesson progress",
@@ -182,6 +184,7 @@ const COPY = {
     metricStreak: "Chuỗi học tập",
     metricLessonsUnit: "bài",
     metricMinutesUnit: "phút",
+    metricDayUnit: "ngày",
     metricDaysUnit: "ngày",
     continueLearning: "Tiếp tục bài học gần nhất",
     continueProgress: "Tiến độ bài học",
@@ -434,14 +437,14 @@ function Slide1Thumbnail({
           className="text-xs sm:text-sm font-black tracking-tight leading-snug line-clamp-2"
           style={{ color: palette.ink }}
         >
-          {title}
+          <InlineText text={title} />
         </h4>
         {subtitle ? (
           <p
             className="mt-1 text-[10px] leading-tight line-clamp-1 font-medium"
             style={{ color: palette.inkSoft }}
           >
-            {subtitle}
+            <InlineText text={subtitle} />
           </p>
         ) : null}
         <div
@@ -469,7 +472,9 @@ function Slide1Thumbnail({
               >
                 {String(idx + 1).padStart(2, "0")}
               </span>
-              <span className="truncate">{bullet}</span>
+              <span className="truncate">
+                <InlineText text={bullet} />
+              </span>
             </div>
           ))}
         </div>
@@ -712,19 +717,19 @@ export function LibraryPanel() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => void load(page)}
-            className="btn-ghost"
+            className="btn-icon h-9 w-9 text-mist-300 hover:text-mist-100"
             title={t.libraryRefresh}
+            aria-label={t.libraryRefresh}
           >
             {loading ? (
               <LoaderCircle className="h-4 w-4 animate-spin text-mist-300" />
             ) : (
               <RefreshCw className="h-4 w-4" />
             )}
-            <span className="hidden sm:inline">{t.libraryRefresh}</span>
           </button>
 
           <button
@@ -738,29 +743,41 @@ export function LibraryPanel() {
           </button>
 
           {totalCourses > 0 ? (
-            <button
-              type="button"
-              onClick={() => void removeAll()}
-              disabled={clearing || loading}
-              className="btn-ghost text-red-500 hover:text-red-600"
-              title={t.libraryDeleteAllTitle}
-            >
-              {clearing ? (
-                <LoaderCircle className="h-4 w-4 animate-spin" />
-              ) : (
-                <Trash2 className="h-4 w-4" />
-              )}
-              <span className="hidden sm:inline">{t.libraryDeleteAll}</span>
-            </button>
+            <div className="course-menu-container relative">
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveMenuId(activeMenuId === "__library_actions__" ? null : "__library_actions__")
+                }
+                className="btn-icon h-9 w-9 text-mist-400 hover:text-mist-100"
+                title={t.moreOptions}
+                aria-label={t.moreOptions}
+              >
+                <MoreVertical className="h-4 w-4" />
+              </button>
+              {activeMenuId === "__library_actions__" ? (
+                <div className="absolute right-0 top-full mt-1.5 z-30 w-44 rounded-xl border border-ink-700 bg-ink-950 p-1.5 shadow-2xl">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveMenuId(null);
+                      void removeAll();
+                    }}
+                    disabled={clearing || loading}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-red-500 hover:bg-red-500/10 hover:text-red-400"
+                    title={t.libraryDeleteAllTitle}
+                  >
+                    {clearing ? (
+                      <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" />
+                    )}
+                    <span>{t.libraryDeleteAll}</span>
+                  </button>
+                </div>
+              ) : null}
+            </div>
           ) : null}
-
-          <Link
-            href="/studio"
-            className="btn-primary inline-flex items-center gap-2 px-4 py-2 text-xs font-bold shadow-md shadow-white/10"
-          >
-            <Sparkles className="h-4 w-4" />
-            <span>{t.libraryNewLesson}</span>
-          </Link>
         </div>
       </div>
 
@@ -846,48 +863,47 @@ export function LibraryPanel() {
 
       {/* Quick LMS Metrics Ribbon */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="flex items-center gap-3 rounded-xl border border-ink-800 bg-ink-900/60 p-3.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-brand-500/30 bg-brand-500/10 text-brand-400">
-            <BookOpen className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[11px] font-medium text-mist-400">{t.metricLessons}</p>
-            <p className="text-base font-bold text-mist-100">{totalCourses} {t.metricLessonsUnit}</p>
-          </div>
+        <div className="rounded-xl border border-ink-800 bg-ink-900/60 px-4 py-3">
+          <p className="flex items-center gap-1.5 text-[11px] font-medium text-mist-400">
+            <BookOpen className="h-3.5 w-3.5 text-brand-400" />
+            <span>{t.metricLessons}</span>
+          </p>
+          <p className="mt-1 text-lg font-bold tracking-tight text-mist-100">
+            {totalCourses} {t.metricLessonsUnit}
+          </p>
         </div>
 
-        <div className="flex items-center gap-3 rounded-xl border border-ink-800 bg-ink-900/60 p-3.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
-            <Target className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[11px] font-medium text-mist-400">{t.metricCompleted}</p>
-            <p className="text-base font-bold text-mist-100" suppressHydrationWarning>
-              {mounted ? completedCount : 0} {t.metricLessonsUnit}
-            </p>
-          </div>
+        <div className="rounded-xl border border-ink-800 bg-ink-900/60 px-4 py-3">
+          <p className="flex items-center gap-1.5 text-[11px] font-medium text-mist-400">
+            <Target className="h-3.5 w-3.5 text-emerald-400" />
+            <span>{t.metricCompleted}</span>
+          </p>
+          <p className="mt-1 text-lg font-bold tracking-tight text-mist-100" suppressHydrationWarning>
+            {mounted ? completedCount : 0} {t.metricLessonsUnit}
+          </p>
         </div>
 
-        <div className="flex items-center gap-3 rounded-xl border border-ink-800 bg-ink-900/60 p-3.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-sky-500/30 bg-sky-500/10 text-sky-400">
-            <Clock className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[11px] font-medium text-mist-400">{t.metricDuration}</p>
-            <p className="text-base font-bold text-mist-100">{totalDurationMinutes} {t.metricMinutesUnit}</p>
-          </div>
+        <div className="rounded-xl border border-ink-800 bg-ink-900/60 px-4 py-3">
+          <p className="flex items-center gap-1.5 text-[11px] font-medium text-mist-400">
+            <Clock className="h-3.5 w-3.5 text-sky-400" />
+            <span>{t.metricDuration}</span>
+          </p>
+          <p className="mt-1 text-lg font-bold tracking-tight text-mist-100">
+            {totalDurationMinutes} {t.metricMinutesUnit}
+          </p>
         </div>
 
-        <div className="flex items-center gap-3 rounded-xl border border-ink-800 bg-ink-900/60 p-3.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-400">
-            <Flame className="h-5 w-5 text-amber-400" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[11px] font-medium text-mist-400">{t.metricStreak}</p>
-            <p className="text-base font-bold text-mist-100" suppressHydrationWarning>
-              {mounted ? studentProfile.streak : 1} {t.metricDaysUnit}
-            </p>
-          </div>
+        <div className="rounded-xl border border-ink-800 bg-ink-900/60 px-4 py-3">
+          <p className="flex items-center gap-1.5 text-[11px] font-medium text-mist-400">
+            <Flame className="h-3.5 w-3.5 text-amber-400" />
+            <span>{t.metricStreak}</span>
+          </p>
+          <p className="mt-1 text-lg font-bold tracking-tight text-mist-100" suppressHydrationWarning>
+            {(() => {
+              const streak = mounted ? studentProfile.streak : 1;
+              return `${streak} ${streak === 1 ? t.metricDayUnit : t.metricDaysUnit}`;
+            })()}
+          </p>
         </div>
       </div>
 
@@ -986,13 +1002,14 @@ export function LibraryPanel() {
           ) : null}
         </div>
 
-        {/* Clean Subject Filter Tabs with SVG Icons and Add/Manage actions */}
+        {/* Clean Subject Filter Tabs: icon only on "All" & Manage, subtle dot on subject pills */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
           {subjectTags.map((tag) => {
             const isSelected =
               (!tag.query && !searchQuery.trim()) ||
               (tag.query && searchQuery.toLowerCase().includes(tag.query.toLowerCase()));
-            const TagIcon = getTagIconComponent(tag.iconName);
+            const isAll = !tag.query;
+            const TagIcon = isAll ? getTagIconComponent(tag.iconName) : null;
             const colorCfg = getTagColorConfig(tag.color);
             const label = lang === "vi" ? tag.label : tag.labelEn || tag.label;
             return (
@@ -1000,42 +1017,40 @@ export function LibraryPanel() {
                 key={tag.id}
                 type="button"
                 onClick={() => handleSearchChange(tag.query)}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all ${
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
                   isSelected
                     ? `${colorCfg.activePillClass}`
                     : "border border-ink-800 bg-ink-900/60 text-mist-300 hover:border-ink-700 hover:bg-ink-850 hover:text-mist-100"
                 }`}
               >
-                <TagIcon
-                  className={`h-3.5 w-3.5 transition-colors ${
-                    isSelected ? "text-white" : colorCfg.accentClass
-                  }`}
-                />
+                {TagIcon ? (
+                  <TagIcon
+                    className={`h-3.5 w-3.5 transition-colors ${
+                      isSelected ? "text-white" : colorCfg.accentClass
+                    }`}
+                  />
+                ) : (
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full transition-colors ${
+                      isSelected ? "bg-white" : `bg-current ${colorCfg.accentClass}`
+                    }`}
+                    aria-hidden="true"
+                  />
+                )}
                 <span>{label}</span>
               </button>
             );
           })}
 
-          {/* Quick Action: Thêm thẻ mới */}
+          {/* Single Manage / Add Tag action */}
           <button
             type="button"
             onClick={() => setIsManageTagsOpen(true)}
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-dashed border-ink-700 bg-ink-900/40 px-3 py-1.5 text-xs font-semibold text-brand-400 hover:border-brand-500 hover:bg-brand-500/10 hover:text-brand-300 transition-all"
-            title={lang === "vi" ? "Thêm thẻ môn học mới" : "Add new subject tag"}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>{lang === "vi" ? "Thêm thẻ" : "Add Tag"}</span>
-          </button>
-
-          {/* Quick Action: Quản lý thẻ */}
-          <button
-            type="button"
-            onClick={() => setIsManageTagsOpen(true)}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-ink-800 bg-ink-900/40 px-2.5 py-1.5 text-xs font-medium text-mist-400 hover:border-ink-700 hover:bg-ink-850 hover:text-mist-200 transition-all"
-            title={lang === "vi" ? "Quản lý / Xóa thẻ môn học" : "Manage / Delete subject tags"}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-dashed border-ink-700 bg-ink-900/40 px-3 py-1.5 text-xs font-medium text-mist-300 hover:border-brand-500 hover:bg-brand-500/10 hover:text-brand-300 transition-all"
+            title={lang === "vi" ? "Thêm hoặc quản lý thẻ môn học" : "Add or manage subject tags"}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">{lang === "vi" ? "Quản lý thẻ" : "Manage"}</span>
+            <span>{lang === "vi" ? "Quản lý thẻ" : "Manage Tags"}</span>
           </button>
         </div>
       </div>
@@ -1133,17 +1148,6 @@ export function LibraryPanel() {
                     >
                       <Slide1Thumbnail course={course} lang={lang} />
 
-                      {/* Floating pill badges on top */}
-                      <div className="absolute top-2.5 inset-x-2.5 z-20 flex items-center justify-between gap-1.5 pointer-events-none">
-                        <span className="rounded-md border border-ink-700/80 bg-ink-950/85 px-2 py-0.5 text-[10px] font-semibold text-mist-200 backdrop-blur-md shadow-sm">
-                          {course.source === "gemini" ? "AI Lesson" : t.librarySample}
-                        </span>
-                        <span className="flex items-center gap-1 rounded-md border border-ink-700/80 bg-ink-950/85 px-2 py-0.5 text-[10px] font-mono text-mist-200 backdrop-blur-md shadow-sm">
-                          <Clock className="h-3 w-3 text-mist-400" />
-                          {formatClock(course.duration)}
-                        </span>
-                      </div>
-
                       {/* Hover Play Button Overlay */}
                       <div className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition-opacity duration-200 group-hover:opacity-100 backdrop-blur-[1px] z-20">
                         <div className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-500 text-white shadow-lg shadow-brand-500/30 transform transition-transform group-hover:scale-110">
@@ -1154,7 +1158,7 @@ export function LibraryPanel() {
 
                     {/* Card Body */}
                     <div className="flex flex-1 flex-col p-4">
-                      {/* Subject & Grade Tag - Clickable to quickly edit subject tag */}
+                      {/* Subject, Grade & Source Tag */}
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
@@ -1163,18 +1167,21 @@ export function LibraryPanel() {
                             e.stopPropagation();
                             setEditingTagCourse(course);
                           }}
-                          className={`group/tag inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-semibold ${theme.badge} hover:ring-1 hover:ring-brand-500/50 hover:scale-[1.02] transition-all cursor-pointer`}
+                          className={`group/tag inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-semibold ${theme.badge} hover:ring-1 hover:ring-brand-500/50 transition-all cursor-pointer`}
                           title={lang === "vi" ? "Bấm để đổi thẻ môn học" : "Click to edit subject tag"}
                         >
                           <ThemeIcon className="h-3 w-3" />
                           <span>{course.subject}</span>
-                          <Edit3 className="h-2.5 w-2.5 opacity-60 group-hover/tag:opacity-100 transition-opacity ml-0.5 text-mist-400" />
+                          <Edit3 className="h-2.5 w-2.5 opacity-0 group-hover/tag:opacity-100 transition-opacity ml-0.5 text-mist-400" />
                         </button>
                         {course.grade ? (
                           <span className="text-xs font-medium text-mist-400">
-                            Khối {course.grade}
+                            {lang === "vi" ? `Khối ${course.grade}` : `Grade ${course.grade}`}
                           </span>
                         ) : null}
+                        <span className="ml-auto shrink-0 rounded bg-ink-800/80 px-1.5 py-0.5 text-[10px] font-medium text-mist-400">
+                          {course.source === "gemini" ? "AI Lesson" : t.librarySample}
+                        </span>
                       </div>
 
                       {/* Course Title */}
@@ -1185,8 +1192,15 @@ export function LibraryPanel() {
                       </h3>
 
                       {/* Meta info */}
-                      <p className="mt-1 text-xs text-mist-400">
-                        {course.sceneCount} {t.libraryScenes} · {relative(course.updatedAt, t)}
+                      <p className="mt-1 flex items-center gap-1.5 text-xs text-mist-400">
+                        <span>{course.sceneCount} {t.libraryScenes}</span>
+                        <span>·</span>
+                        <span className="inline-flex items-center gap-1 font-mono text-[11px]">
+                          <Clock className="h-3 w-3" />
+                          {formatClock(course.duration)}
+                        </span>
+                        <span>·</span>
+                        <span>{relative(course.updatedAt, t)}</span>
                       </p>
 
                       {/* Progress Bar (if started) */}
