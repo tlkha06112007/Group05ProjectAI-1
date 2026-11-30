@@ -36,7 +36,7 @@ interface FlatQuizQuestion {
   }>;
 }
 
-function extractLessonQuizzes(scenes: LessonScene[]): FlatQuizQuestion[] {
+function extractLessonQuizzes(scenes: LessonScene[], language?: string): FlatQuizQuestion[] {
   const list: FlatQuizQuestion[] = [];
   let count = 1;
 
@@ -45,7 +45,7 @@ function extractLessonQuizzes(scenes: LessonScene[]): FlatQuizQuestion[] {
     if (s.kind === "quiz" && s.quiz) {
       if (Array.isArray(s.quiz.questions) && s.quiz.questions.length > 0) {
         for (const q of s.quiz.questions) {
-          const sanitized = sanitizeQuizQuestion(q, count);
+          const sanitized = sanitizeQuizQuestion(q, count, language);
           list.push({
             id: `q-${count}`,
             index: count,
@@ -62,6 +62,7 @@ function extractLessonQuizzes(scenes: LessonScene[]): FlatQuizQuestion[] {
             options: s.quiz.options || [],
           },
           count,
+          language,
         );
         list.push({
           id: `q-${count}`,
@@ -247,7 +248,7 @@ export function QuizClient({ courseId }: QuizClientProps) {
 
   const questions = useMemo(() => {
     if (!lesson?.scenes) return [];
-    return extractLessonQuizzes(lesson.scenes);
+    return extractLessonQuizzes(lesson.scenes, lesson.language);
   }, [lesson]);
 
   const answeredCount = Object.keys(selectedAnswers).length;
@@ -565,6 +566,7 @@ export function QuizClient({ courseId }: QuizClientProps) {
                               correctOpt.explanation,
                               isUserCorrect,
                               correctOpt.text,
+                              lesson?.language,
                             )}
                           />
                         </div>
