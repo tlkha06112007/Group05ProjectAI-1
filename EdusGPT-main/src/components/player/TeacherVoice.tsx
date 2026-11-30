@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useCallback, type MutableRefObject } from "react";
-import { Volume2, VolumeX, LoaderCircle } from "lucide-react";
+import { ChevronDown, Volume2, VolumeX, LoaderCircle } from "lucide-react";
 import type { Timebase } from "@/hooks/useTimebase";
 import { sceneIndexAt, type Lesson } from "@/lib/lesson/types";
 import { detectLessonLanguage } from "@/lib/lesson/lesson-languages";
@@ -919,24 +919,23 @@ export function TeacherVoice({
   };
 
   return (
-    /* min-w-0 + flex-wrap: at 390px this group was the one thing in the
-       toolbar that could not wrap, and it pushed the whole page 19px wide
-       (the export group next to it already wrapped this way). */
-    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+    /* min-w-0 + flex-wrap: grouped into one compact pill so voice toggle and
+       selector read as one control instead of two competing boxes. */
+    <div className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-0.5 rounded-xl border border-ink-700/80 bg-ink-900/60 p-0.5">
       <button
         type="button"
         onClick={toggle}
-        className={`chip transition-colors ${
+        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
           enabled
-            ? "border-brand-500 bg-brand-500/15 text-brand-100"
-            : "border-ink-700 bg-ink-900/60 text-mist-500 hover:text-mist-300"
+            ? "bg-brand-500/15 text-brand-200"
+            : "text-mist-400 hover:text-mist-200"
         }`}
         title={enabled ? t.voiceTurnOff : t.voiceTurnOn}
       >
         {loading ? (
           <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
         ) : enabled ? (
-          <Volume2 className={`h-3.5 w-3.5 ${speaking ? "animate-pulse text-gold-300" : ""}`} />
+          <Volume2 className={`h-3.5 w-3.5 ${speaking ? "animate-pulse text-gold-300" : "text-brand-300"}`} />
         ) : (
           <VolumeX className="h-3.5 w-3.5" />
         )}
@@ -947,26 +946,32 @@ export function TeacherVoice({
       </button>
 
       {enabled && (
-        <>
+        <div className="relative inline-flex items-center justify-center border-l border-ink-700/70 px-3 py-1.5 text-xs font-medium text-mist-200 hover:text-mist-50 transition-colors">
           <label className="sr-only" htmlFor="tts-voice">
             {t.voiceSelectLabel}
           </label>
+          <span className="pointer-events-none flex items-center justify-center gap-1.5 text-center">
+            <span className="truncate">
+              {formatVoiceLabel(voices.find((v) => v.id === voice)?.label ?? voice, currentLang)}
+            </span>
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-mist-400" aria-hidden="true" />
+          </span>
           <select
             id="tts-voice"
             value={voice}
             onChange={(e) => changeVoice(e.target.value)}
             title={notice ?? t.voiceSelectTitle}
-            /* A native select sizes to its longest option; capped so one long
-               voice name cannot widen the toolbar past the screen again. */
-            className="chip max-w-full border-ink-700 bg-ink-900/60 text-mist-300 hover:text-mist-100"
+            /* Overlaid native select keeps accessibility while letting the visible
+               label + chevron sit cleanly centered without platform select gaps. */
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
           >
             {voices.map((v) => (
-              <option key={v.id} value={v.id}>
+              <option key={v.id} value={v.id} className="bg-ink-900 text-mist-100">
                 {formatVoiceLabel(v.label, currentLang)}
               </option>
             ))}
           </select>
-        </>
+        </div>
       )}
     </div>
   );

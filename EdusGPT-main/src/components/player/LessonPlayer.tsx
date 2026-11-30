@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -25,7 +32,6 @@ import { LESSONS_CHANGED_EVENT, loadStoredLessons, setActiveLessonId } from "@/l
 import { recordLessonProgress } from "@/lib/student/profile";
 import { normalizeVietnameseSearch, slugify } from "@/lib/format";
 import { GsapSlideStage } from "./GsapSlideStage";
-import { FullscreenControls } from "./FullscreenControls";
 import { ScrubBar } from "./ScrubBar";
 import { TransportBar } from "./TransportBar";
 import { ChapterList } from "./ChapterList";
@@ -45,6 +51,7 @@ const COPY = {
     playerSearchEmpty: "No matching lessons",
     playerVoicePreparing: "Building voice",
     playerVoiceSpeaking: "Reading",
+    playerExport: "Export",
     playerExportHtml: "Export HTML",
     playerExportHtmlTitle: "Export as a self-contained offline interactive HTML player",
     exportHtmlKind: "Standalone HTML Lesson",
@@ -74,6 +81,7 @@ const COPY = {
     playerSearchEmpty: "Không có bài học phù hợp",
     playerVoicePreparing: "Đang tạo giọng",
     playerVoiceSpeaking: "Đang đọc",
+    playerExport: "Xuất",
     playerExportHtml: "Xuất HTML",
     playerExportHtmlTitle: "Xuất bài giảng thành file HTML tự chạy offline không cần mạng",
     exportHtmlKind: "Bài giảng HTML độc lập",
@@ -118,6 +126,20 @@ function downloadBlob(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
+/**
+ * Ignores stage click / double-click gestures on buttons, controls, quizzes,
+ * 3D simulation panels, and zoom overlays so interactive widgets never pause
+ * or fullscreen unexpectedly.
+ */
+function isInteractiveStageTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return Boolean(
+    target.closest(
+      '[data-stage-controls], .stage-bar, .stage-rail, .scene-interactive-panel, .scene-zoom-overlay, button, a, input, select, textarea, label, summary, [role="button"], [role="slider"], [role="menuitem"], [role="menuitemradio"]',
+    ),
+  );
+}
+
 interface LessonPlayerProps {
   initialLesson: Lesson;
   samples: Lesson[];
@@ -147,6 +169,44 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
   const [aiChatOpen, setAiChatOpen] = useState(false);
   const [exportDropdownOpen, setExportDropdownOpen] = useState(false);
   const [outlineExpanded, setOutlineExpanded] = useState(false);
+  const [showSubtitles, setShowSubtitles] = useState(true);
+  const [stageHovered, setStageHovered] = useState(false);
+  const [playFeedback, setPlayFeedback] = useState<{ kind: "play" | "pause"; key: number } | null>(null);
+  const stageIdleTimerRef = useRef<number | null>(null);
+  const playFeedbackTimerRef = useRef<number | null>(null);
+  const playFeedbackKeyRef = useRef(0);
+  const lastMousePosRef = useRef<{ x: number; y: number } | null>(null);
+
+  const wakeStageControls = useCallback(() => {
+    setStageHovered(true);
+    if (stageIdleTimerRef.current !== null) {
+      window.clearTimeout(stageIdleTimerRef.current);
+    }
+    stageIdleTimerRef.current = window.setTimeout(() => {
+      setStageHovered(false);
+    }, 2400);
+  }, []);
+
+  const handleStageMouseMove = useCallback(
+    (event: ReactMouseEvent<HTMLDivElement>) => {
+      const prev = lastMousePosRef.current;
+      if (prev && prev.x === event.clientX && prev.y === event.clientY) return;
+      lastMousePosRef.current = { x: event.clientX, y: event.clientY };
+      wakeStageControls();
+    },
+    [wakeStageControls],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (stageIdleTimerRef.current !== null) {
+        window.clearTimeout(stageIdleTimerRef.current);
+      }
+      if (playFeedbackTimerRef.current !== null) {
+        window.clearTimeout(playFeedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (lesson?.id) {
@@ -217,6 +277,64 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
     duration: tbDuration,
     rate: tbRate,
   } = timebase;
+
+  const playingRef = useRef(timebase.playing);
+  playingRef.current = timebase.playing;
+
+  const clearPlayFeedback = useCallback(() => {
+    if (playFeedbackTimerRef.current !== null) {
+      window.clearTimeout(playFeedbackTimerRef.current);
+      playFeedbackTimerRef.current = null;
+    }
+    setPlayFeedback(null);
+  }, []);
+
+  const triggerPlayFeedback = useCallback((kind: "play" | "pause") => {
+    playFeedbackKeyRef.current += 1;
+    setPlayFeedback({ kind, key: playFeedbackKeyRef.current });
+    if (playFeedbackTimerRef.current !== null) {
+      window.clearTimeout(playFeedbackTimerRef.current);
+    }
+    playFeedbackTimerRef.current = window.setTimeout(() => {
+      setPlayFeedback(null);
+      playFeedbackTimerRef.current = null;
+    }, 560);
+  }, []);
+
+  const handleTogglePlay = useCallback(() => {
+    const nextKind = playingRef.current ? "pause" : "play";
+    tbToggle();
+    triggerPlayFeedback(nextKind);
+  }, [tbToggle, triggerPlayFeedback]);
+
+  const handleStageClick = useCallback(
+    (event: ReactMouseEvent<HTMLDivElement>) => {
+      if (event.button !== 0) return;
+      if (isInteractiveStageTarget(event.target)) return;
+      if (window.getSelection()?.toString().trim()) return;
+      wakeStageControls();
+      // Toggle immediately on first click (0ms delay like YouTube); if this is the
+      // second click of a double-click, revert that flip silently before dblclick
+      // switches fullscreen.
+      if (event.detail <= 1) {
+        handleTogglePlay();
+      } else if (event.detail === 2) {
+        tbToggle();
+        clearPlayFeedback();
+      }
+    },
+    [clearPlayFeedback, handleTogglePlay, tbToggle, wakeStageControls],
+  );
+
+  const handleStageDoubleClick = useCallback(
+    (event: ReactMouseEvent<HTMLDivElement>) => {
+      if (isInteractiveStageTarget(event.target)) return;
+      clearPlayFeedback();
+      wakeStageControls();
+      toggleFullscreen();
+    },
+    [clearPlayFeedback, toggleFullscreen, wakeStageControls],
+  );
 
   // Escape and the browser's own fullscreen button both leave fullscreen without
   // routing through `toggleFullscreen`, so the flag follows the document.
@@ -468,7 +586,7 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
         case "k":
         case "K":
           event.preventDefault();
-          tbToggle();
+          handleTogglePlay();
           break;
         case "ArrowLeft":
           event.preventDefault();
@@ -542,7 +660,7 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [tbSeek, tbSeekBy, tbToggle, tbStepFrames, tbSetRate, tbToggleMute, tbDuration, tbRate, setLoopPoint, loadingModalOpen]);
+  }, [tbSeek, tbSeekBy, handleTogglePlay, tbStepFrames, tbSetRate, tbToggleMute, tbDuration, tbRate, setLoopPoint, loadingModalOpen]);
 
   // --- JSON export (the lesson content, for backups and imports) ------------
   const exportLesson = useCallback(async () => {
@@ -748,9 +866,9 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
           }}
         />
         {/* Left column: Video stage, toolbar, transport controls */}
-        <div className="relative flex min-w-0 flex-col space-y-2 lg:min-h-0 lg:gap-2.5 lg:space-y-0 lg:overflow-y-auto">
+        <div className="relative flex min-w-0 flex-col space-y-2 lg:min-h-0 lg:gap-1.5 lg:space-y-0 lg:overflow-y-auto">
           {/* toolbar */}
-          <div className="panel relative z-30 flex flex-wrap items-center justify-between gap-2.5 p-2.5">
+          <div className="panel relative z-30 flex flex-wrap items-center justify-between gap-2 p-2">
             {/* Left controls: search, subject chip, teacher voice */}
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
               {/* Thanh tìm kiếm & chọn bài giảng thông minh */}
@@ -959,7 +1077,7 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
                   ) : (
                     <Download className="h-3.5 w-3.5" />
                   )}
-                  <span>Xuất</span>
+                  <span>{t.playerExport}</span>
                   <ChevronDown className={`h-3 w-3 transition-transform ${exportDropdownOpen ? "rotate-180" : ""}`} />
                 </button>
                 {exportDropdownOpen && (
@@ -1041,50 +1159,75 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
           {/* The stage. `stage-fullscreen` is what turns this element
               into a letterboxed fullscreen player: the slide keeps its 16:9
               shape and is centred instead of stretching to the window. */}
-          <div ref={stageWrapRef} className="stage-fullscreen stage-fills relative lg:min-h-[16rem] lg:flex-1 lg:[container-type:size]">
+          <div
+            ref={stageWrapRef}
+            onMouseEnter={wakeStageControls}
+            onMouseMove={handleStageMouseMove}
+            onPointerDown={wakeStageControls}
+            onClick={handleStageClick}
+            onDoubleClick={handleStageDoubleClick}
+            onMouseLeave={() => {
+              lastMousePosRef.current = null;
+              if (stageIdleTimerRef.current !== null) {
+                window.clearTimeout(stageIdleTimerRef.current);
+              }
+              setStageHovered(false);
+            }}
+            onKeyDown={wakeStageControls}
+            className="stage-fullscreen stage-fills relative rounded-[var(--radius-panel)] sm:overflow-hidden lg:min-h-[16rem] lg:flex-1 lg:[container-type:size]"
+          >
             <GsapSlideStage
               lesson={lesson}
               timebase={timebase}
               activeScene={activeScene}
               narration={narration}
               playing={timebase.playing}
+              showSubtitles={showSubtitles}
+              playFeedback={playFeedback}
             />
 
-            {isFullscreen && lesson.scenes[activeScene] ? (
-              <FullscreenControls
-                timebase={timebase}
-                activeScene={lesson.scenes[activeScene]}
-                onExit={toggleFullscreen}
-              />
-            ) : null}
-          </div>
-
-          {/* YouTube-style transport + timeline: ScrubBar on top, TransportBar below */}
-          <div className="panel space-y-2.5 p-3 sm:p-4">
-            <ScrubBar lesson={lesson} timebase={timebase} loop={loop} />
-            <TransportBar
-              timebase={timebase}
-              loop={loop}
-              muted={timebase.muted}
-              onToggleLoop={() => {
-                setLoop((current) => {
-                  if (current.enabled) return { ...current, enabled: false };
-                  if (current.b > current.a) return { ...current, enabled: true };
-                  const now = timebase.timeRef.current;
-                  const a = Math.max(0, now - 3);
-                  const b = Math.min(tbDuration, now + 5);
-                  return { a, b, enabled: b > a };
-                });
-              }}
-              onSetPoint={setLoopPoint}
-              onClearLoop={clearLoop}
-              onToggleMute={timebase.toggleMute}
-              onFullscreen={toggleFullscreen}
-              onToggleHelp={() => setHelpOpen((value) => !value)}
-              onPrevScene={onPrevScene}
-              onNextScene={onNextScene}
-              currentSceneTitle={lesson.scenes[activeScene]?.title}
-            />
+            <div
+              data-stage-controls=""
+              className={`mt-2 sm:mt-0 sm:pointer-events-none sm:absolute sm:inset-x-0 sm:bottom-0 sm:z-30 sm:px-4 sm:pb-4 sm:transition-opacity sm:duration-200 sm:ease-out ${
+                stageHovered ? "sm:opacity-100" : "sm:opacity-0"
+              }`}
+            >
+              <div
+                className={`space-y-2 max-sm:rounded-xl max-sm:border max-sm:border-white/10 max-sm:bg-black/90 max-sm:p-2.5 max-sm:shadow-lg sm:space-y-2 sm:bg-transparent ${
+                  stageHovered ? "sm:pointer-events-auto" : "sm:pointer-events-none"
+                }`}
+              >
+                <ScrubBar lesson={lesson} timebase={timebase} loop={loop} compact />
+                <TransportBar
+                  timebase={timebase}
+                  loop={loop}
+                  muted={timebase.muted}
+                  onTogglePlay={handleTogglePlay}
+                  onToggleLoop={() => {
+                    setLoop((current) => {
+                      if (current.enabled) return { ...current, enabled: false };
+                      if (current.b > current.a) return { ...current, enabled: true };
+                      const now = timebase.timeRef.current;
+                      const a = Math.max(0, now - 3);
+                      const b = Math.min(tbDuration, now + 5);
+                      return { a, b, enabled: b > a };
+                    });
+                  }}
+                  onSetPoint={setLoopPoint}
+                  onClearLoop={clearLoop}
+                  onToggleMute={timebase.toggleMute}
+                  onFullscreen={toggleFullscreen}
+                  onToggleHelp={() => setHelpOpen((value) => !value)}
+                  onPrevScene={onPrevScene}
+                  onNextScene={onNextScene}
+                  currentSceneTitle={lesson.scenes[activeScene]?.title}
+                  showSubtitles={showSubtitles}
+                  onToggleSubtitles={() => setShowSubtitles((v) => !v)}
+                  overlay
+                  isFullscreen={isFullscreen}
+                />
+              </div>
+            </div>
           </div>
         </div>
 

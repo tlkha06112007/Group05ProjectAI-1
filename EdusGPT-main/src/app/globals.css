@@ -298,8 +298,8 @@
 
   .player-range::-webkit-slider-thumb {
     appearance: none;
-    width: 14px;
-    height: 14px;
+    width: 12px;
+    height: 12px;
     border-radius: 9999px;
     background: #ffffff;
     box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
@@ -464,11 +464,12 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    justify-content: center;
+    justify-content: flex-start;
   }
 
   .stage-fills > .panel > .slide-fitted {
     align-self: center;
+    margin-block: 0.25rem auto;
   }
 
   /*
@@ -493,7 +494,7 @@
    */
   .stage-fills .slide-fitted {
     flex: 0 0 auto;
-    width: min(100%, calc((100cqh - 60px) * 16 / 9));
+    width: min(100%, calc((100cqh - 44px) * 16 / 9));
   }
 
   .stage-fullscreen:fullscreen .slide-fitted {
@@ -600,6 +601,26 @@
       opacity: 1;
       transform: none;
     }
+  }
+
+  /* Brief centered Play/Pause bezel pop-and-fade on playback toggle (YouTube style). */
+  @keyframes yt-play-bezel {
+    0% {
+      opacity: 0;
+      transform: scale(0.75);
+    }
+    20% {
+      opacity: 0.95;
+      transform: scale(1);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.38);
+    }
+  }
+
+  .animate-play-bezel {
+    animation: yt-play-bezel 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
 
   /* A dark slide inside a light app needs to read as ink, not as a hole. Keyed
