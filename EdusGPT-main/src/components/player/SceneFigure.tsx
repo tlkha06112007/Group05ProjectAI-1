@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 // `Image` is aliased on import because this file also uses the DOM's `Image`
 // constructor to warm a cached picture. Importing the icon under its own name
 // shadows that constructor, and `new Image()` then fails to type-check.
@@ -11,6 +11,7 @@ import { cleanLatex } from "@/lib/lesson/inline";
 import type { DataPoint, SlideGraph, SlideImage as SlideImageType, SlideTable, Lesson } from "@/lib/lesson/types";
 import { pollinationsImageUrl } from "@/lib/lesson/pollinations";
 import { useCopy } from "@/i18n/provider";
+import { InlineText } from "./InlineText";
 
 const COPY = {
   en: {
@@ -510,14 +511,11 @@ export function SlideImagePreload({
  * degrades to what it looked like before, instead of breaking the player.
  */
 export function SceneFormula({ formula }: SceneFormulaProps) {
-  const hostRef = useRef<HTMLSpanElement | null>(null);
-
-  useEffect(() => {
-    const host = hostRef.current;
-    if (!host) return;
+  // Render KaTeX synchronously during render so the slide fit pass measures
+  // the real formula height on initial paint rather than 0px before useEffect.
+  const html = useMemo(() => {
     try {
-      const cleaned = cleanLatex(formula);
-      katex.render(cleaned, host, {
+      return katex.renderToString(cleanLatex(formula), {
         displayMode: true,
         throwOnError: false,
         strict: false,
@@ -525,14 +523,22 @@ export function SceneFormula({ formula }: SceneFormulaProps) {
         output: "htmlAndMathml",
       });
     } catch {
-      host.textContent = formula;
+      return null;
     }
   }, [formula]);
 
+  if (html === null) {
+    return (
+      <span className="scene-formula block min-w-0 max-w-full overflow-x-auto [&_.katex]:!text-inherit">
+        {formula}
+      </span>
+    );
+  }
+
   return (
     <span
-      ref={hostRef}
-      className="scene-formula block min-w-0 overflow-x-auto [&_.katex]:!text-inherit"
+      className="scene-formula block min-w-0 max-w-full overflow-x-auto [&_.katex]:!text-inherit"
+      dangerouslySetInnerHTML={{ __html: html }}
     />
   );
 }
@@ -556,7 +562,7 @@ export function SceneTable({ table }: { table: SlideTable }) {
       {table.caption ? (
         <figcaption className="scene-caption mb-[2cqw] block">{table.caption}</figcaption>
       ) : null}
-      <div className="overflow-hidden">
+      <div className="w-full max-w-full overflow-x-auto">
         {/* No `text-sm` here: the utility would win the cascade over
           `.scene-table`'s cqw sizing and render the table at a fixed 14px,
           which on a 16:9 card is a third larger than the rest of the slide and
@@ -570,7 +576,7 @@ export function SceneTable({ table }: { table: SlideTable }) {
                   scope="col"
                   className="scene-th border-b text-left"
                 >
-                  {cell}
+                  <InlineText text={cell} />
                 </th>
               ))}
             </tr>
@@ -585,7 +591,7 @@ export function SceneTable({ table }: { table: SlideTable }) {
                       cellIndex === 0 ? "font-semibold" : ""
                     }`}
                   >
-                    {cell}
+                    <InlineText text={cell} />
                   </td>
                 ))}
               </tr>

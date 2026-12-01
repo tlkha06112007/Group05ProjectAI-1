@@ -677,17 +677,20 @@
     color: inherit !important;
   }
   .katex-display {
-    margin: 0.5em 0 !important;
+    margin: 0.45em 0 !important;
+    max-width: 100%;
     overflow-x: auto;
     overflow-y: hidden;
+    padding-block: 0.15em;
   }
   .scene-inline-math {
-    display: inline-block;
+    display: inline;
     vertical-align: baseline;
     line-height: normal;
   }
   .scene-inline-math-block {
     display: block;
+    max-width: 100%;
     overflow-x: auto;
     text-align: center;
     margin: 0.5rem 0;
@@ -835,7 +838,7 @@
      distance and never shrinks with the slide it belongs to. */
   .scene-title {
     font-size: calc(5.2cqw * var(--slide-fit, 1));
-    line-height: 1.04;
+    line-height: 1.12;
     letter-spacing: -0.03em;
     color: var(--slide-ink);
   }
@@ -888,6 +891,7 @@
     color: var(--slide-ink);
     align-items: flex-start;
     gap: 1.2cqw;
+    min-width: 0;
   }
 
   .scene-bullet > span:last-child {
@@ -896,6 +900,11 @@
     -webkit-line-clamp: 3;
     line-clamp: 3;
     overflow: hidden;
+    min-width: 0;
+    flex: 1;
+    line-height: 1.58;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 
   /* Board solution steps: same hairline rhythm as the bullets, with a step
@@ -912,6 +921,7 @@
     padding: 0.75cqw 0;
     border-top: 1px solid var(--slide-rule);
     color: var(--slide-ink-soft);
+    min-width: 0;
   }
 
   .scene-step-index {
@@ -927,6 +937,11 @@
     -webkit-line-clamp: 3;
     line-clamp: 3;
     overflow: hidden;
+    min-width: 0;
+    flex: 1;
+    line-height: 1.58;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 
   /*
@@ -963,6 +978,7 @@
 
   .scene-layout-cover .scene-title {
     font-size: calc(8cqw * var(--slide-fit, 1));
+    line-height: 1.08;
     text-wrap: balance;
   }
 
@@ -1378,7 +1394,6 @@
       color-mix(in srgb, var(--slide-ink) 12%, transparent);
   }
 
-  .scene-split-figure,
   .scene-layout-image-left .scene-image,
   .scene-layout-image-right .scene-image,
   .scene-layout-full-figure .scene-image {
@@ -1645,10 +1660,18 @@
   /* Click-to-zoom: a small "Phóng to" control under the figure, and a modal
      that re-mounts the same figure larger. */
   .scene-zoom {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     flex-shrink: 0;
   }
 
   .scene-zoom-body {
+    width: 100%;
+    max-width: 100%;
     min-width: 0;
   }
 
@@ -2031,14 +2054,20 @@
   }
 
   .scene-formula {
-    font-size: 2.6cqw;
+    font-size: calc(2.45cqw * var(--slide-fit, 1));
     padding: 0.9cqw;
     color: var(--slide-ink);
     /* A display-mode KaTeX block is one unbreakable line of a fixed height, so
        on a short slide it is the element that pushes everything below it off
        the bottom. Shrinking lets it give way instead. */
     min-height: 0;
+    min-width: 0;
     max-width: 100%;
+  }
+
+  .scene-split-figure .scene-formula {
+    font-size: calc(2cqw * var(--slide-fit, 1));
+    padding: 0.6cqw;
   }
 
   /*
@@ -2072,9 +2101,10 @@
   }
 
   .scene-quiz-question {
-    font-size: 1.65cqw;
-    line-height: 1.35;
+    font-size: calc(1.65cqw * var(--slide-fit, 1));
+    line-height: 1.38;
     font-weight: 700;
+    overflow-wrap: anywhere;
   }
 
   .scene-quiz-options {
@@ -2092,9 +2122,11 @@
     border-radius: 0.8cqw;
     background: var(--slide-bg-sunk);
     color: var(--slide-ink-soft);
-    font-size: 1.25cqw;
-    line-height: 1.3;
+    font-size: calc(1.25cqw * var(--slide-fit, 1));
+    line-height: 1.42;
     text-align: left;
+    min-width: 0;
+    overflow-wrap: anywhere;
     cursor: pointer;
     transition: border-color 120ms, background-color 120ms, color 120ms, transform 120ms;
   }
@@ -2250,18 +2282,25 @@
   .scene-mindmap {
     width: 100%;
     max-width: 86%;
+    margin-inline: auto;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 1cqw;
     color: var(--slide-ink);
   }
 
+  .scene-split-figure .scene-mindmap {
+    max-width: 100%;
+  }
+
   .scene-mindmap-kicker {
-    font-size: 1.05cqw;
+    font-size: calc(1.05cqw * var(--slide-fit, 1));
     font-weight: 600;
     letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--slide-accent);
+    overflow-wrap: anywhere;
   }
 
   .scene-mindmap-tree {
@@ -2269,6 +2308,7 @@
     flex-direction: column;
     gap: 0.6cqw;
     margin-left: 0.4cqw;
+    min-width: 0;
   }
 
   .scene-mindmap-branch {
@@ -2276,6 +2316,7 @@
     gap: 0.7cqw;
     position: relative;
     padding-left: 1.1cqw;
+    min-width: 0;
   }
 
   .scene-mindmap-dot {
@@ -2298,9 +2339,11 @@
   }
 
   .scene-mindmap-label {
-    font-size: 1.25cqw;
+    font-size: calc(1.25cqw * var(--slide-fit, 1));
     font-weight: 600;
-    line-height: 1.25;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 
   .scene-mindmap-branch[data-fresh="true"] .scene-mindmap-label {
@@ -2312,8 +2355,18 @@
     flex-wrap: wrap;
     gap: 0.25cqw 1.1cqw;
     margin-top: 0.25cqw;
-    font-size: 1cqw;
+    font-size: calc(1.02cqw * var(--slide-fit, 1));
+    line-height: 1.38;
     color: var(--slide-ink-soft);
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .scene-mindmap-items li {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 
   .scene-mindmap-items li::before {
@@ -2326,8 +2379,14 @@
   }
 
   .scene-table {
-    font-size: 1.35cqw;
+    font-size: calc(1.35cqw * var(--slide-fit, 1));
     color: var(--slide-ink-soft);
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .scene-split-figure .scene-table {
+    max-width: 100%;
   }
 
   /*
@@ -2369,6 +2428,7 @@
     padding: 0.38em 0.9em 0.38em 0;
     font-weight: 700;
     color: var(--slide-ink);
+    overflow-wrap: break-word;
   }
 
   /*
@@ -2381,6 +2441,7 @@
   .scene-td {
     border-bottom-color: var(--slide-rule);
     padding: 0.34em 0.9em 0.34em 0;
+    overflow-wrap: break-word;
   }
 
   .scene-td.font-semibold {
@@ -2442,7 +2503,7 @@
 
   .scene-split {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 4cqw;
     width: 100%;
     max-width: 92%;
@@ -2466,6 +2527,7 @@
     justify-content: flex-start;
     gap: 1.1cqw;
     width: 100%;
+    min-width: 0;
     flex: 1 0 auto;
     min-height: 0;
   }
@@ -2478,24 +2540,27 @@
     flex-direction: column;
     gap: 1cqw;
     width: 100%;
+    min-width: 0;
     flex-shrink: 0;
   }
 
   /*
    * Wrapper around the figure (image, chart, formula, quiz, etc.) inside
    * the GSAP slide stage. `min-height: 0` lets it yield space to the words
-   * above when the card is tight; `flex: 0 1 auto` stops it from growing
-   * past what the remaining height allows.
+   * above when the card is tight; `safe center` + `min-width: 0` prevent
+   * wide figures (MindMap, formulas, tables) from being left-edge clipped.
    */
   .scene-figure-container {
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: safe center;
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
     flex: 0 1 auto;
     min-height: 0;
     max-height: 100%;
-    overflow: hidden;
+    overflow: visible;
   }
 
   .scene-split .scene-body {
@@ -2513,15 +2578,20 @@
     justify-content: safe center;
     gap: 1.2cqw;
     min-height: 0;
+    min-width: 0;
     width: 100%;
+    max-width: 100%;
   }
 
   .scene-split-figure {
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: safe center;
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
     min-height: 0;
+    overflow: visible;
   }
 
   .scene-split-figure .scene-image {

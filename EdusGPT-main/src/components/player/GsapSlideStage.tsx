@@ -488,6 +488,7 @@ export function GsapSlideStage({
     const stage = stageRef.current;
     if (!stage) return;
 
+    let rafId = 0;
     const fit = () => {
       stage.querySelectorAll<HTMLElement>(".scene-card").forEach((card) => {
         const content = card.querySelector<HTMLElement>(".scene-fit");
@@ -507,17 +508,18 @@ export function GsapSlideStage({
           parseFloat(style.paddingTop) -
           parseFloat(style.paddingBottom);
         /*
-         * Measure the natural un-capped, un-scaled height of `.scene-fit` so every
+         * Measure the natural un-capped, un-scaled layout height of `.scene-fit`
+         * (`offsetHeight` / `scrollHeight` ignore parent GSAP transforms) so every
          * child keeps its true flow height and never collapses upward over `.scene-head`.
          */
         content.style.maxHeight = "none";
-        const natural = content.getBoundingClientRect().height;
+        const natural = Math.max(content.offsetHeight, content.scrollHeight);
         if (natural <= available || available <= 0) {
           content.style.maxHeight = "";
           return;
         }
 
-        const scale = Math.max(0.6, (available * 0.98) / natural);
+        const scale = Math.max(0.52, (available * 0.98) / natural);
         content.style.transformOrigin = "top center";
         if (scale * natural <= available) {
           // Keep `maxHeight: "none"` while `transform: scale()` fits `natural` inside
@@ -527,11 +529,11 @@ export function GsapSlideStage({
           return;
         }
 
-        // Still taller than `available` even at the 0.6 floor: cap tables/zoom boxes via
+        // Still taller than `available` even at the 0.52 floor: cap tables/zoom boxes via
         // `data-crowded` and re-measure before falling back to scrolling.
         card.setAttribute("data-crowded", "true");
-        const capped = content.getBoundingClientRect().height;
-        const finalScale = Math.max(0.6, Math.min(1, (available * 0.98) / capped));
+        const capped = Math.max(content.offsetHeight, content.scrollHeight);
+        const finalScale = Math.max(0.52, Math.min(1, (available * 0.98) / capped));
         if (finalScale * capped <= available + 1) {
           content.style.overflowY = "visible";
           content.style.transform = `scale(${finalScale})`;
@@ -542,18 +544,32 @@ export function GsapSlideStage({
       });
     };
 
+    const scheduleFit = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        fit();
+      });
+    };
+
     fit();
-    // The stage and every card on it, not just the stage: the slide is sized from
-    // the window, so the card can change height while the stage around it stays
-    // exactly as tall — and then the answer this pass computes is stale, which is
-    // how a full slide kept printing its last table row through the caption.
-    const observer = new ResizeObserver(fit);
+    let cancelled = false;
+    void document.fonts?.ready.then(() => {
+      if (!cancelled) scheduleFit();
+    });
+
+    // Observe the stage, every card, and every `.scene-fit` direct child so
+    // late-settling figures, quizzes, or fonts trigger re-fitting without loops.
+    const observer = new ResizeObserver(scheduleFit);
     observer.observe(stage);
     stage.querySelectorAll<HTMLElement>(".scene-card").forEach((card) => observer.observe(card));
-    stage.addEventListener("load", fit, true);
+    stage.querySelectorAll<HTMLElement>(".scene-fit > *").forEach((child) => observer.observe(child));
+    stage.addEventListener("load", scheduleFit, true);
     return () => {
+      cancelled = true;
+      if (rafId) cancelAnimationFrame(rafId);
       observer.disconnect();
-      stage.removeEventListener("load", fit, true);
+      stage.removeEventListener("load", scheduleFit, true);
     };
   }, [lesson.id, lesson.scenes, lesson.theme, lesson.pattern]);
 
@@ -645,7 +661,7 @@ export function GsapSlideStage({
           const isSplit = shouldSplit;
 
           const text = (
-            <div className="scene-content-text w-full space-y-3">
+            <div className="scene-content-text w-full min-w-0 space-y-3">
               {scene.bullets.length > 0 ? (
                 <ul
                   className={`scene-body relative z-10 grid w-full gap-2.5 sm:gap-3 ${
@@ -656,7 +672,7 @@ export function GsapSlideStage({
                 >
                   {scene.bullets.map((bullet, bulletIndex) => (
                     <li
-                      key={bullet}
+                      key={`${bulletIndex}-${bullet}`}
                       className="scene-bullet flex items-baseline gap-[1.5cqw] leading-relaxed"
                     >
                       <span className="scene-bullet-index tabular-nums">
@@ -691,7 +707,7 @@ export function GsapSlideStage({
           );
 
           const figure = (
-            <div className="scene-figure-container w-full flex items-center justify-center min-h-0">
+            <div className="scene-figure-container w-full min-w-0 flex items-center min-h-0">
               {scene.kind === "simulation3d" || scene.simulation3d ? (
                 <div className="scene-interactive-panel relative z-10 my-2 w-full">
                   <InteractiveSimulation config={scene.simulation3d} />
@@ -777,37 +793,37 @@ export function GsapSlideStage({
                 <div className="scene-split relative z-10 grid w-full max-w-[92%] gap-x-[5%] sm:grid-cols-2 shrink-0 my-auto">
                   {layout === "image-left" ? (
                     <>
-                      <div className="scene-split-figure flex items-center justify-center min-h-0 w-full">
+                      <div className="scene-split-figure flex items-center min-h-0 min-w-0 w-full">
                         {figure}
                       </div>
-                      <div className="scene-split-text flex flex-col min-h-0 w-full">
+                      <div className="scene-split-text flex flex-col min-h-0 min-w-0 w-full">
                         {text}
                       </div>
                     </>
                   ) : (
                     <>
-                      <div className="scene-split-text flex flex-col min-h-0 w-full">
+                      <div className="scene-split-text flex flex-col min-h-0 min-w-0 w-full">
                         {text}
                       </div>
-                      <div className="scene-split-figure flex items-center justify-center min-h-0 w-full">
+                      <div className="scene-split-figure flex items-center min-h-0 min-w-0 w-full">
                         {figure}
                       </div>
                     </>
                   )}
                 </div>
               ) : scene.kind === "quiz" && scene.quiz ? (
-                <div className="scene-quiz-stage flex flex-col shrink-0 w-full my-auto px-[2%]">
+                <div className="scene-quiz-stage flex flex-col shrink-0 w-full min-w-0 my-auto px-[2%]">
                   {figure}
                 </div>
               ) : layout === "full-figure" ? (
-                <div className="scene-full-figure relative z-10 flex flex-col items-center shrink-0 w-full max-w-[92%] mx-auto my-auto space-y-2">
-                  <div className="w-full flex justify-center min-h-0">{figure}</div>
+                <div className="scene-full-figure relative z-10 flex flex-col items-center shrink-0 w-full max-w-[92%] min-w-0 mx-auto my-auto space-y-2">
+                  <div className="w-full min-w-0 flex justify-center min-h-0">{figure}</div>
                   {scene.bullets.length > 0 && scene.bullets.length <= 2 ? (
-                    <div className="w-full opacity-90">{text}</div>
+                    <div className="w-full min-w-0 opacity-90">{text}</div>
                   ) : null}
                 </div>
               ) : (
-                <div className="scene-standard-body relative z-10 flex flex-col justify-start shrink-0 w-full space-y-3">
+                <div className="scene-standard-body relative z-10 flex flex-col justify-start shrink-0 w-full min-w-0 space-y-3">
                   {text}
                   {hasFigure && figure}
                 </div>

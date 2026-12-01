@@ -301,16 +301,31 @@ export function SlideSurface({
       // Hand the cap back, so what is on screen is the bounded column.
       content.style.maxHeight = "";
     };
+    let rafId = 0;
+    const scheduleFit = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        fit();
+      });
+    };
     fit();
-    const observer = new ResizeObserver(fit);
+    let cancelled = false;
+    void document.fonts?.ready.then(() => {
+      if (!cancelled) scheduleFit();
+    });
+    const observer = new ResizeObserver(scheduleFit);
     observer.observe(stage);
+    content.querySelectorAll<HTMLElement>(":scope > *").forEach((child) => observer.observe(child));
     // `load` does not bubble, so this is captured: one listener for every
     // picture the slide may grow, including the ones the fallback chain swaps in
     // later.
-    content.addEventListener("load", fit, true);
+    content.addEventListener("load", scheduleFit, true);
     return () => {
+      cancelled = true;
+      if (rafId) cancelAnimationFrame(rafId);
       observer.disconnect();
-      content.removeEventListener("load", fit, true);
+      content.removeEventListener("load", scheduleFit, true);
     };
   }, [scene, layout, placed]);
 
@@ -361,7 +376,7 @@ export function SlideSurface({
   // The evidence: a formula, a table, a chart, a graph, a quiz, a simulation —
   // or the picture the scene asked for. Prioritized so figures don't collide.
   const figure = (
-    <div className="scene-figure-container w-full flex items-center justify-center min-h-0">
+    <div className="scene-figure-container w-full min-w-0 flex items-center min-h-0">
       {scene.kind === "simulation3d" || scene.simulation3d ? (
         <div className="scene-interactive-panel relative z-10 my-2 w-full">
           <InteractiveSimulation config={scene.simulation3d} />
@@ -533,18 +548,18 @@ export function SlideSurface({
                 )}
               </div>
             ) : scene.kind === "quiz" && scene.quiz ? (
-              <div className="scene-quiz-stage flex flex-col justify-center flex-1 min-h-0 w-full my-auto px-[2%]">
+              <div className="scene-quiz-stage flex flex-col justify-center flex-1 min-h-0 min-w-0 w-full my-auto px-[2%]">
                 {figure}
               </div>
             ) : layout === "full-figure" ? (
-              <div className="scene-full-figure relative z-10 flex flex-col items-center justify-center flex-1 min-h-0 w-full max-w-[92%] mx-auto my-auto space-y-2">
-                <div className="w-full flex justify-center min-h-0">{figure}</div>
+              <div className="scene-full-figure relative z-10 flex flex-col items-center justify-center flex-1 min-h-0 min-w-0 w-full max-w-[92%] mx-auto my-auto space-y-2">
+                <div className="w-full min-w-0 flex justify-center min-h-0">{figure}</div>
                 {scene.bullets.length > 0 && scene.bullets.length <= 2 ? (
-                  <div className="w-full opacity-90">{text}</div>
+                  <div className="w-full min-w-0 opacity-90">{text}</div>
                 ) : null}
               </div>
             ) : (
-              <div className="scene-standard-body relative z-10 flex flex-col justify-start flex-1 min-h-0 w-full space-y-3">
+              <div className="scene-standard-body relative z-10 flex flex-col justify-start flex-1 min-h-0 min-w-0 w-full space-y-3">
                 {text}
                 {hasFigure && figure}
               </div>
