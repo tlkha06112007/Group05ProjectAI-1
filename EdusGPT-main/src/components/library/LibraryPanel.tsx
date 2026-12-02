@@ -47,15 +47,12 @@ import {
   DEFAULT_SUBJECT_TAGS,
   getTagIconComponent,
   getTagColorConfig,
-  loadDismissedTagKeys,
   loadSavedSubjectTags,
-  mergeCourseTagsIntoSubjectTags,
-  saveDismissedTagKeys,
   saveSubjectTags,
   type SubjectTag,
 } from "@/lib/library/subject-tags";
 import { getActiveLessonId } from "@/lib/lesson/storage";
-import { normalizeCourseTags, normalizeVietnameseSearch, type TagFilterSpec } from "@/lib/format";
+import { normalizeCourseTags, type TagFilterSpec } from "@/lib/format";
 import { getStudentProfile } from "@/lib/student/profile";
 import { resolveSlideTheme } from "@/lib/lesson/themes";
 import { sceneKindLabel } from "@/lib/lesson/types";
@@ -521,7 +518,6 @@ export function LibraryPanel() {
   const [subjectTags, setSubjectTags] = useState<SubjectTag[]>(DEFAULT_SUBJECT_TAGS);
   const subjectTagsRef = useRef(subjectTags);
   subjectTagsRef.current = subjectTags;
-  const dismissedKeysRef = useRef<Set<string>>(new Set());
   const [tagToast, setTagToast] = useState<string | null>(null);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
@@ -530,10 +526,7 @@ export function LibraryPanel() {
   useEffect(() => {
     setMounted(true);
     setStudentProfile(getStudentProfile());
-    const saved = loadSavedSubjectTags();
-    setSubjectTags(saved);
-    subjectTagsRef.current = saved;
-    dismissedKeysRef.current = loadDismissedTagKeys();
+    setSubjectTags(loadSavedSubjectTags());
   }, []);
 
   // Close card context dropdown when clicking outside
@@ -609,28 +602,11 @@ export function LibraryPanel() {
           if (!quiet) setError(payload.error ?? t.libraryLoadFailed);
           return;
         }
-        const loadedCourses = payload.courses ?? [];
-        setCourses(loadedCourses);
-        setTotalCourses(payload.total ?? loadedCourses.length ?? 0);
+        setCourses(payload.courses ?? []);
+        setTotalCourses(payload.total ?? payload.courses?.length ?? 0);
         setTotalPages(payload.totalPages ?? 1);
         if (typeof payload.page === "number") setPage(payload.page);
         setDrafts(payload.drafts ?? []);
-
-        if (loadedCourses.length > 0) {
-          const discoveredTags = loadedCourses.flatMap((c) =>
-            normalizeCourseTags(c.tags, c.subject),
-          );
-          const { nextTags, added } = mergeCourseTagsIntoSubjectTags(
-            subjectTagsRef.current,
-            discoveredTags,
-            dismissedKeysRef.current,
-          );
-          if (added.length > 0) {
-            subjectTagsRef.current = nextTags;
-            setSubjectTags(nextTags);
-            saveSubjectTags(nextTags);
-          }
-        }
       } catch (caught) {
         if (!quiet) {
           setError(caught instanceof Error ? caught.message : t.libraryNetworkError);
@@ -760,30 +736,6 @@ export function LibraryPanel() {
 
   const handleSaveTags = useCallback(
     (newTags: SubjectTag[]) => {
-      const nextIds = new Set(newTags.map((tag) => tag.id));
-      const nextDismissed = new Set(dismissedKeysRef.current);
-
-      if (newTags === DEFAULT_SUBJECT_TAGS) {
-        nextDismissed.clear();
-      } else {
-        for (const prevTag of subjectTagsRef.current) {
-          if (prevTag.id !== "all" && !nextIds.has(prevTag.id)) {
-            [prevTag.label, prevTag.labelEn, prevTag.query]
-              .map((s) => normalizeVietnameseSearch(s))
-              .filter(Boolean)
-              .forEach((k) => nextDismissed.add(k));
-          }
-        }
-        for (const tag of newTags) {
-          [tag.label, tag.labelEn, tag.query]
-            .map((s) => normalizeVietnameseSearch(s))
-            .filter(Boolean)
-            .forEach((k) => nextDismissed.delete(k));
-        }
-      }
-      dismissedKeysRef.current = nextDismissed;
-      saveDismissedTagKeys(nextDismissed);
-
       setSubjectTags(newTags);
       subjectTagsRef.current = newTags;
       saveSubjectTags(newTags);
@@ -802,25 +754,6 @@ export function LibraryPanel() {
 
   const handleCourseUpdated = useCallback(
     (updated: { id: string; subject: string; tags: string[]; grade?: string }) => {
-      const nextDismissed = new Set(dismissedKeysRef.current);
-      for (const tagName of updated.tags) {
-        const key = normalizeVietnameseSearch(tagName);
-        if (key) nextDismissed.delete(key);
-      }
-      dismissedKeysRef.current = nextDismissed;
-      saveDismissedTagKeys(nextDismissed);
-
-      const { nextTags, added } = mergeCourseTagsIntoSubjectTags(
-        subjectTagsRef.current,
-        updated.tags,
-        nextDismissed,
-      );
-      if (added.length > 0) {
-        subjectTagsRef.current = nextTags;
-        setSubjectTags(nextTags);
-        saveSubjectTags(nextTags);
-      }
-
       setCourses((prev) =>
         prev.map((c) =>
           c.id === updated.id
