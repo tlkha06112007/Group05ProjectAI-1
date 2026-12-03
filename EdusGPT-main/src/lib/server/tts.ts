@@ -538,7 +538,26 @@ async function speakAtEnginePace(text: string, voice: LessonVoiceId): Promise<Sp
   if (named) return speakNamedLocalVoice(text, voice, named);
 
   const engine = await readTtsEngine();
-  if (engine === "cloud") return speakCloud(text, voice);
+  if (engine === "cloud") {
+    try {
+      return await speakCloud(text, voice);
+    } catch (cloudError) {
+      try {
+        const local = await speakLocal(text, voice);
+        return {
+          audio: local.audio,
+          voice,
+          chunks: local.chunks,
+          words: local.words,
+          engine: "local",
+          contentType: local.contentType,
+          notice: "Giọng mạng Edge tạm lỗi hoặc mất kết nối. Đã đọc bằng giọng trên máy.",
+        };
+      } catch {
+        throw cloudError;
+      }
+    }
+  }
 
   try {
     const local = await speakLocal(text, voice);

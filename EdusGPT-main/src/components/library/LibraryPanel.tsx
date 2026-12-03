@@ -52,6 +52,7 @@ import {
   type SubjectTag,
 } from "@/lib/library/subject-tags";
 import { getActiveLessonId } from "@/lib/lesson/storage";
+import { normalizeCourseTags, type TagFilterSpec } from "@/lib/format";
 import { getStudentProfile } from "@/lib/student/profile";
 import { resolveSlideTheme } from "@/lib/lesson/themes";
 import { sceneKindLabel } from "@/lib/lesson/types";
@@ -225,6 +226,7 @@ interface CourseSummary {
   id: string;
   title: string;
   subject: string;
+  tags?: string[];
   grade?: string;
   topic?: string;
   duration: number;
@@ -501,6 +503,7 @@ export function LibraryPanel() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const searchTimerRef = useRef<number | null>(null);
   const [drafts, setDrafts] = useState<DraftInfo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -513,6 +516,8 @@ export function LibraryPanel() {
   const [isManageTagsOpen, setIsManageTagsOpen] = useState(false);
   const [isTrashOpen, setIsTrashOpen] = useState(false);
   const [subjectTags, setSubjectTags] = useState<SubjectTag[]>(DEFAULT_SUBJECT_TAGS);
+  const subjectTagsRef = useRef(subjectTags);
+  subjectTagsRef.current = subjectTags;
   const [tagToast, setTagToast] = useState<string | null>(null);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
@@ -551,44 +556,70 @@ export function LibraryPanel() {
     courses.reduce((acc, c) => acc + (c.duration || 0), 0) / 60
   );
 
-  const load = useCallback(async (targetPage = page, query = searchQuery, quiet = false) => {
-    if (!quiet) {
-      setLoading(true);
-      setError(null);
-    }
-    try {
-      const qEncoded = encodeURIComponent(query.trim());
-      const url = `/api/courses?page=${targetPage}&limit=9${qEncoded ? `&q=${qEncoded}` : ""}`;
-      const response = await fetch(url, { cache: "no-store" });
-      const payload = (await response.json()) as {
-        ok?: boolean;
-        courses?: CourseSummary[];
-        total?: number;
-        page?: number;
-        totalPages?: number;
-        drafts?: DraftInfo[];
-        error?: string;
-      };
-      if (!response.ok) {
-        if (!quiet) setError(payload.error ?? t.libraryLoadFailed);
-        return;
-      }
-      setCourses(payload.courses ?? []);
-      setTotalCourses(payload.total ?? payload.courses?.length ?? 0);
-      setTotalPages(payload.totalPages ?? 1);
-      if (typeof payload.page === "number") setPage(payload.page);
-      setDrafts(payload.drafts ?? []);
-    } catch (caught) {
+  const load = useCallback(
+    async (
+      targetPage = page,
+      query = searchQuery,
+      tagIds = selectedTagIds,
+      quiet = false,
+    ) => {
       if (!quiet) {
-        setError(caught instanceof Error ? caught.message : t.libraryNetworkError);
+        setLoading(true);
+        setError(null);
       }
-    } finally {
-      if (!quiet) setLoading(false);
-    }
-  }, [page, searchQuery, t]);
+      try {
+        const params = new URLSearchParams();
+        params.set("page", String(targetPage));
+        params.set("limit", "9");
+        if (query.trim()) {
+          params.set("q", query.trim());
+        }
+        const allTagList = subjectTagsRef.current.filter((item) => item.id !== "all");
+        const activeFilters: TagFilterSpec[] = allTagList
+          .filter((item) => tagIds.includes(item.id))
+          .map((item) => ({
+            id: item.id,
+            terms: [item.label, item.labelEn, item.query].filter(Boolean),
+            isCustom: Boolean(item.isCustom),
+          }));
+        if (activeFilters.length > 0) {
+          params.set("tagFilters", JSON.stringify(activeFilters));
+          const knownTerms = allTagList.flatMap((item) => [item.label, item.labelEn, item.query]).filter(Boolean);
+          params.set("knownTerms", JSON.stringify(knownTerms));
+        }
+
+        const response = await fetch(`/api/courses?${params.toString()}`, { cache: "no-store" });
+        const payload = (await response.json()) as {
+          ok?: boolean;
+          courses?: CourseSummary[];
+          total?: number;
+          page?: number;
+          totalPages?: number;
+          drafts?: DraftInfo[];
+          error?: string;
+        };
+        if (!response.ok) {
+          if (!quiet) setError(payload.error ?? t.libraryLoadFailed);
+          return;
+        }
+        setCourses(payload.courses ?? []);
+        setTotalCourses(payload.total ?? payload.courses?.length ?? 0);
+        setTotalPages(payload.totalPages ?? 1);
+        if (typeof payload.page === "number") setPage(payload.page);
+        setDrafts(payload.drafts ?? []);
+      } catch (caught) {
+        if (!quiet) {
+          setError(caught instanceof Error ? caught.message : t.libraryNetworkError);
+        }
+      } finally {
+        if (!quiet) setLoading(false);
+      }
+    },
+    [page, searchQuery, selectedTagIds, t],
+  );
 
   useEffect(() => {
-    void load(1, "");
+    void load(1, "", []);
   }, []);
 
   const handleSearchChange = (value: string) => {
@@ -596,15 +627,38 @@ export function LibraryPanel() {
     if (searchTimerRef.current) window.clearTimeout(searchTimerRef.current);
     searchTimerRef.current = window.setTimeout(() => {
       setPage(1);
-      void load(1, value);
+      void load(1, value, selectedTagIds);
     }, 250);
+  };
+
+  const handleToggleTagFilter = (tag: SubjectTag) => {
+    if (tag.id === "all") {
+      setSelectedTagIds([]);
+      setPage(1);
+      void load(1, searchQuery, []);
+      return;
+    }
+    const nextIds = selectedTagIds.includes(tag.id)
+      ? selectedTagIds.filter((id) => id !== tag.id)
+      : [...selectedTagIds, tag.id];
+    setSelectedTagIds(nextIds);
+    setPage(1);
+    void load(1, searchQuery, nextIds);
   };
 
   const clearSearch = () => {
     setSearchQuery("");
     if (searchTimerRef.current) window.clearTimeout(searchTimerRef.current);
     setPage(1);
-    void load(1, "");
+    void load(1, "", selectedTagIds);
+  };
+
+  const clearAllFilters = () => {
+    setSearchQuery("");
+    setSelectedTagIds([]);
+    if (searchTimerRef.current) window.clearTimeout(searchTimerRef.current);
+    setPage(1);
+    void load(1, "", []);
   };
 
   // While anything is being written, re-read quietly so the draft card's
@@ -612,10 +666,10 @@ export function LibraryPanel() {
   useEffect(() => {
     if (drafts.length === 0) return;
     const timer = window.setInterval(() => {
-      void load(page, searchQuery, true);
+      void load(page, searchQuery, selectedTagIds, true);
     }, 8000);
     return () => window.clearInterval(timer);
-  }, [drafts.length, load, page, searchQuery]);
+  }, [drafts.length, load, page, searchQuery, selectedTagIds]);
 
   const remove = useCallback(async (id: string) => {
     setBusyId(id);
@@ -631,11 +685,11 @@ export function LibraryPanel() {
         setError(payload?.error ?? t.libraryDeleteLessonFailed);
         return;
       }
-      await load(page, searchQuery, true);
+      await load(page, searchQuery, selectedTagIds, true);
     } finally {
       setBusyId(null);
     }
-  }, [load, page, searchQuery, t]);
+  }, [load, page, searchQuery, selectedTagIds, t]);
 
   const removeAll = useCallback(async () => {
     if (
@@ -680,28 +734,43 @@ export function LibraryPanel() {
     setSettingsCourse(null);
   }, []);
 
-  const handleSaveTags = useCallback((newTags: SubjectTag[]) => {
-    setSubjectTags(newTags);
-    saveSubjectTags(newTags);
-  }, []);
+  const handleSaveTags = useCallback(
+    (newTags: SubjectTag[]) => {
+      setSubjectTags(newTags);
+      subjectTagsRef.current = newTags;
+      saveSubjectTags(newTags);
+      const validIds = new Set(newTags.map((tag) => tag.id));
+      const nextSelected = selectedTagIds.filter((id) => validIds.has(id));
+      if (nextSelected.length !== selectedTagIds.length) {
+        setSelectedTagIds(nextSelected);
+        setPage(1);
+        void load(1, searchQuery, nextSelected, true);
+      } else if (selectedTagIds.length > 0) {
+        void load(page, searchQuery, selectedTagIds, true);
+      }
+    },
+    [load, page, searchQuery, selectedTagIds],
+  );
 
   const handleCourseUpdated = useCallback(
-    (updated: { id: string; subject: string; grade?: string }) => {
+    (updated: { id: string; subject: string; tags: string[]; grade?: string }) => {
       setCourses((prev) =>
         prev.map((c) =>
           c.id === updated.id
-            ? { ...c, subject: updated.subject, grade: updated.grade ?? c.grade }
+            ? { ...c, subject: updated.subject, tags: updated.tags, grade: updated.grade ?? c.grade }
             : c,
         ),
       );
+      const summaryLabel = updated.tags.join(", ");
       setTagToast(
         lang === "vi"
-          ? `Đã cập nhật thẻ môn học thành "${updated.subject}"!`
-          : `Updated subject tag to "${updated.subject}"!`,
+          ? `Đã cập nhật thẻ bài giảng: "${summaryLabel}"!`
+          : `Updated lesson tags: "${summaryLabel}"!`,
       );
       setTimeout(() => setTagToast(null), 3500);
+      void load(page, searchQuery, selectedTagIds, true);
     },
-    [lang],
+    [lang, load, page, searchQuery, selectedTagIds],
   );
 
   return (
@@ -908,7 +977,7 @@ export function LibraryPanel() {
       </div>
 
       {/* Continue Learning Hero Card (Coursera / Netflix style) */}
-      {continueCourse && !searchQuery.trim() && page === 1 && continueTheme ? (
+      {continueCourse && !searchQuery.trim() && selectedTagIds.length === 0 && page === 1 && continueTheme ? (
         <div className="relative overflow-hidden rounded-2xl border border-ink-800 bg-gradient-to-r from-ink-900 via-ink-850 to-ink-900 p-5 sm:p-6 shadow-md">
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6">
             {/* Left: Slide 1 Miniature Preview */}
@@ -1002,13 +1071,13 @@ export function LibraryPanel() {
           ) : null}
         </div>
 
-        {/* Clean Subject Filter Tabs: icon only on "All" & Manage, subtle dot on subject pills */}
+        {/* Clean Subject Filter Tabs: multi-select filters independent from search bar */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
           {subjectTags.map((tag) => {
-            const isSelected =
-              (!tag.query && !searchQuery.trim()) ||
-              (tag.query && searchQuery.toLowerCase().includes(tag.query.toLowerCase()));
-            const isAll = !tag.query;
+            const isAll = tag.id === "all";
+            const isSelected = isAll
+              ? selectedTagIds.length === 0
+              : selectedTagIds.includes(tag.id);
             const TagIcon = isAll ? getTagIconComponent(tag.iconName) : null;
             const colorCfg = getTagColorConfig(tag.color);
             const label = lang === "vi" ? tag.label : tag.labelEn || tag.label;
@@ -1016,7 +1085,8 @@ export function LibraryPanel() {
               <button
                 key={tag.id}
                 type="button"
-                onClick={() => handleSearchChange(tag.query)}
+                aria-pressed={isSelected}
+                onClick={() => handleToggleTagFilter(tag)}
                 className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
                   isSelected
                     ? `${colorCfg.activePillClass}`
@@ -1055,16 +1125,28 @@ export function LibraryPanel() {
         </div>
       </div>
 
-      {searchQuery.trim() ? (
-        <div className="flex items-center justify-between text-xs text-mist-400 px-1">
+      {searchQuery.trim() || selectedTagIds.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-mist-400 px-1">
           <span>
-            {t.librarySearchMatch
-              .replace("{count}", String(totalCourses))
-              .replace("{query}", searchQuery)}
+            {(() => {
+              const selectedLabels = subjectTags
+                .filter((tag) => selectedTagIds.includes(tag.id))
+                .map((tag) => (lang === "vi" ? tag.label : tag.labelEn || tag.label))
+                .join(", ");
+              const summaryText = [
+                selectedLabels,
+                searchQuery.trim() ? `"${searchQuery.trim()}"` : "",
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              return t.librarySearchMatch
+                .replace("{count}", String(totalCourses))
+                .replace("{query}", summaryText);
+            })()}
           </span>
           <button
             type="button"
-            onClick={clearSearch}
+            onClick={clearAllFilters}
             className="text-brand-500 hover:underline font-medium"
           >
             {t.libraryResetSearch}
@@ -1090,7 +1172,7 @@ export function LibraryPanel() {
           ))}
         </div>
       ) : courses.length === 0 ? (
-        totalCourses === 0 && !searchQuery.trim() ? (
+        totalCourses === 0 && !searchQuery.trim() && selectedTagIds.length === 0 ? (
           /* Clean empty library box */
           <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-ink-800 bg-ink-900/30 p-12 text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-ink-700 bg-ink-800/60 text-mist-300 shadow-inner">
@@ -1116,11 +1198,21 @@ export function LibraryPanel() {
             <Search className="mx-auto h-8 w-8 text-mist-500" />
             <p className="mt-3 font-semibold text-mist-100">{t.librarySearchEmptyTitle}</p>
             <p className="mx-auto mt-2 max-w-md text-sm text-mist-400">
-              {t.librarySearchEmptyDesc.replace("{query}", searchQuery)}
+              {t.librarySearchEmptyDesc.replace(
+                "{query}",
+                [
+                  ...subjectTags
+                    .filter((tag) => selectedTagIds.includes(tag.id))
+                    .map((tag) => (lang === "vi" ? tag.label : tag.labelEn || tag.label)),
+                  searchQuery.trim(),
+                ]
+                  .filter(Boolean)
+                  .join(", "),
+              )}
             </p>
             <button
               type="button"
-              onClick={clearSearch}
+              onClick={clearAllFilters}
               className="btn-primary mt-4 inline-flex items-center gap-1.5 text-xs"
             >
               <RefreshCw className="h-3.5 w-3.5" /> {t.libraryResetSearch}
@@ -1131,8 +1223,7 @@ export function LibraryPanel() {
         <>
           <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {courses.map((course) => {
-                const theme = getSubjectTheme(course.subject);
-                const ThemeIcon = theme.Icon;
+                const courseTags = normalizeCourseTags(course.tags, course.subject);
                 const progress = studentProfile.lessonProgress[course.id]?.percent || 0;
                 const isMenuOpen = activeMenuId === course.id;
 
@@ -1158,8 +1249,8 @@ export function LibraryPanel() {
 
                     {/* Card Body */}
                     <div className="flex flex-1 flex-col p-4">
-                      {/* Subject, Grade & Source Tag */}
-                      <div className="flex items-center gap-2">
+                      {/* Subject Tags, Grade & Source Badge */}
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1167,12 +1258,23 @@ export function LibraryPanel() {
                             e.stopPropagation();
                             setEditingTagCourse(course);
                           }}
-                          className={`group/tag inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-semibold ${theme.badge} hover:ring-1 hover:ring-brand-500/50 transition-all cursor-pointer`}
-                          title={lang === "vi" ? "Bấm để đổi thẻ môn học" : "Click to edit subject tag"}
+                          className="group/tag inline-flex flex-wrap items-center gap-1.5 cursor-pointer"
+                          title={lang === "vi" ? "Bấm để sửa hoặc gắn nhiều thẻ môn học" : "Click to edit subject tags"}
                         >
-                          <ThemeIcon className="h-3 w-3" />
-                          <span>{course.subject}</span>
-                          <Edit3 className="h-2.5 w-2.5 opacity-0 group-hover/tag:opacity-100 transition-opacity ml-0.5 text-mist-400" />
+                          {courseTags.map((tagLabel) => {
+                            const tagTheme = getSubjectTheme(tagLabel);
+                            const TagIcon = tagTheme.Icon;
+                            return (
+                              <span
+                                key={tagLabel}
+                                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold ${tagTheme.badge} group-hover/tag:ring-1 group-hover/tag:ring-brand-500/50 transition-all`}
+                              >
+                                <TagIcon className="h-3 w-3 shrink-0" />
+                                <span>{tagLabel}</span>
+                              </span>
+                            );
+                          })}
+                          <Edit3 className="h-3 w-3 opacity-0 group-hover/tag:opacity-100 transition-opacity text-mist-400" />
                         </button>
                         {course.grade ? (
                           <span className="text-xs font-medium text-mist-400">
@@ -1328,29 +1430,29 @@ export function LibraryPanel() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    const prev = Math.max(1, page - 1);
-                    setPage(prev);
-                    void load(prev, searchQuery);
-                  }}
-                  disabled={page <= 1 || loading}
-                  className="btn-ghost px-2.5 py-1.5 text-xs"
-                  aria-label={t.libraryPrevious}
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <span className="font-mono text-xs text-mist-300">
-                  {t.libraryPageOf
-                    .replace("{page}", String(page))
-                    .replace("{total}", String(totalPages))}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = Math.min(totalPages, page + 1);
-                    setPage(next);
-                    void load(next, searchQuery);
-                  }}
+                    onClick={() => {
+                      const prev = Math.max(1, page - 1);
+                      setPage(prev);
+                      void load(prev, searchQuery, selectedTagIds);
+                    }}
+                    disabled={page <= 1 || loading}
+                    className="btn-ghost px-2.5 py-1.5 text-xs"
+                    aria-label={t.libraryPrevious}
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <span className="font-mono text-xs text-mist-300">
+                    {t.libraryPageOf
+                      .replace("{page}", String(page))
+                      .replace("{total}", String(totalPages))}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = Math.min(totalPages, page + 1);
+                      setPage(next);
+                      void load(next, searchQuery, selectedTagIds);
+                    }}
                   disabled={page >= totalPages || loading}
                   className="btn-ghost px-2.5 py-1.5 text-xs"
                   aria-label={t.libraryNext}
@@ -1371,7 +1473,7 @@ export function LibraryPanel() {
           onClose={closeSettings}
           onRefresh={() => {
             closeSettings();
-            void load(page, searchQuery, true);
+            void load(page, searchQuery, selectedTagIds, true);
           }}
         />
       ) : null}
@@ -1401,7 +1503,7 @@ export function LibraryPanel() {
       <TrashModal
         isOpen={isTrashOpen}
         onClose={() => setIsTrashOpen(false)}
-        onRestored={() => void load(page, searchQuery, true)}
+        onRestored={() => void load(page, searchQuery, selectedTagIds, true)}
       />
 
       {/* Notification Toast */}

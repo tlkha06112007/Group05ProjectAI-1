@@ -7,15 +7,16 @@ import {
   X,
   LoaderCircle,
   Plus,
-  Bookmark,
   Sparkles,
 } from "lucide-react";
 import { type SubjectTag, getTagIconComponent, getTagColorConfig } from "@/lib/library/subject-tags";
+import { courseMatchesTagFilters, normalizeCourseTags, normalizeVietnameseSearch } from "@/lib/format";
 
 export interface CourseTagEditTarget {
   id: string;
   title: string;
   subject: string;
+  tags?: string[];
   grade?: string;
 }
 
@@ -24,8 +25,16 @@ interface EditCourseTagModalProps {
   isOpen: boolean;
   onClose: () => void;
   availableTags: SubjectTag[];
-  onCourseUpdated: (updated: { id: string; subject: string; grade?: string }) => void;
+  onCourseUpdated: (updated: { id: string; subject: string; tags: string[]; grade?: string }) => void;
   lang: "vi" | "en";
+}
+
+function tagMatchesPreset(assignedTag: string, preset: SubjectTag, allKnownTerms: string[]): boolean {
+  return courseMatchesTagFilters(
+    [assignedTag],
+    [{ id: preset.id, terms: [preset.label, preset.labelEn, preset.query], isCustom: preset.isCustom }],
+    allKnownTerms,
+  );
 }
 
 export function EditCourseTagModal({
@@ -36,7 +45,7 @@ export function EditCourseTagModal({
   onCourseUpdated,
   lang,
 }: EditCourseTagModalProps) {
-  const [selectedSubject, setSelectedSubject] = useState("");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [customSubject, setCustomSubject] = useState("");
   const [grade, setGrade] = useState("");
   const [saving, setSaving] = useState(false);
@@ -45,7 +54,7 @@ export function EditCourseTagModal({
   // Sync state when course changes
   useEffect(() => {
     if (course) {
-      setSelectedSubject(course.subject || "");
+      setSelectedTags(normalizeCourseTags(course.tags, course.subject));
       setCustomSubject("");
       setGrade(course.grade || "");
       setError(null);
@@ -56,29 +65,47 @@ export function EditCourseTagModal({
 
   // Filter out "all"
   const selectableTags = availableTags.filter((t) => t.id !== "all");
+  const allKnownTerms = selectableTags.flatMap((t) => [t.label, t.labelEn, t.query]).filter(Boolean);
 
-  const isMatchedInPresets = selectableTags.some(
-    (t) =>
-      t.label.toLowerCase() === selectedSubject.toLowerCase() ||
-      t.query.toLowerCase() === selectedSubject.toLowerCase(),
+  const pendingCustom = customSubject.trim();
+  const effectiveTags = normalizeCourseTags(
+    pendingCustom ? [...selectedTags, pendingCustom] : selectedTags,
   );
 
-  const effectiveSubject = customSubject.trim() || selectedSubject.trim();
+  const handleTogglePreset = (tag: SubjectTag) => {
+    setError(null);
+    setSelectedTags((prev) => {
+      const hasMatch = prev.some((item) => tagMatchesPreset(item, tag, allKnownTerms));
+      if (hasMatch) {
+        return prev.filter((item) => !tagMatchesPreset(item, tag, allKnownTerms));
+      }
+      return normalizeCourseTags([...prev, tag.label]);
+    });
+  };
 
-  const handleSelectPreset = (tag: SubjectTag) => {
-    setSelectedSubject(tag.label);
+  const handleAddCustomTag = () => {
+    const clean = customSubject.trim();
+    if (!clean) return;
+    setSelectedTags((prev) => normalizeCourseTags([...prev, clean]));
     setCustomSubject("");
     setError(null);
   };
 
+  const handleRemoveTag = (tagToRemove: string) => {
+    const key = normalizeVietnameseSearch(tagToRemove);
+    setSelectedTags((prev) => prev.filter((item) => normalizeVietnameseSearch(item) !== key));
+  };
+
   const handleSave = async () => {
-    if (!effectiveSubject) {
-      setError(lang === "vi" ? "Vui lòng chọn hoặc nhập tên thẻ môn học." : "Please select or enter a subject tag.");
+    if (effectiveTags.length === 0) {
+      setError(lang === "vi" ? "Vui lòng chọn hoặc nhập ít nhất 1 thẻ môn học." : "Please select or enter at least one subject tag.");
       return;
     }
 
     setSaving(true);
     setError(null);
+
+    const primarySubject = effectiveTags[0];
 
     try {
       const res = await fetch("/api/courses", {
@@ -86,7 +113,8 @@ export function EditCourseTagModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id: course.id,
-          subject: effectiveSubject,
+          subject: primarySubject,
+          tags: effectiveTags,
           grade: grade.trim() || undefined,
         }),
       });
@@ -98,7 +126,8 @@ export function EditCourseTagModal({
 
       onCourseUpdated({
         id: course.id,
-        subject: effectiveSubject,
+        subject: primarySubject,
+        tags: effectiveTags,
         grade: grade.trim() || undefined,
       });
 
@@ -125,12 +154,12 @@ export function EditCourseTagModal({
             </span>
             <div>
               <h2 className="text-base sm:text-lg font-bold text-mist-50">
-                {lang === "vi" ? "Chỉnh sửa thẻ môn học bài giảng" : "Edit Lesson Subject Tag"}
+                {lang === "vi" ? "Chỉnh sửa thẻ môn học bài giảng" : "Edit Lesson Subject Tags"}
               </h2>
               <p className="text-xs text-mist-400">
                 {lang === "vi"
-                  ? "Đổi phân loại môn học nếu bài giảng bị gán nhầm thẻ"
-                  : "Change subject category if this lesson was misclassified"}
+                  ? "Có thể chọn một hoặc nhiều thẻ lọc cho bài giảng này"
+                  : "Assign one or multiple filter tags to this lesson"}
               </p>
             </div>
           </div>
@@ -145,46 +174,64 @@ export function EditCourseTagModal({
         </div>
 
         {/* Course Info Preview */}
-        <div className="rounded-xl border border-ink-800 bg-ink-900/60 p-3.5 space-y-1.5">
+        <div className="rounded-xl border border-ink-800 bg-ink-900/60 p-3.5 space-y-2">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-mist-400">
             {lang === "vi" ? "Bài giảng đang chọn" : "Target Lesson"}
           </div>
           <div className="text-sm font-bold text-mist-100 line-clamp-1">
             {course.title}
           </div>
-          <div className="flex items-center gap-2 text-xs text-mist-300">
-            <span>{lang === "vi" ? "Thẻ hiện tại:" : "Current tag:"}</span>
-            <span className="rounded-md border border-ink-700 bg-ink-850 px-2 py-0.5 font-semibold text-brand-400">
-              {course.subject || (lang === "vi" ? "Chưa có thẻ" : "Untagged")}
-            </span>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-mist-300">
+            <span className="mr-1">{lang === "vi" ? "Thẻ đang gắn:" : "Assigned tags:"}</span>
+            {selectedTags.length > 0 ? (
+              selectedTags.map((tagLabel) => (
+                <span
+                  key={tagLabel}
+                  className="inline-flex items-center gap-1 rounded-md border border-brand-500/40 bg-brand-500/15 px-2 py-0.5 font-semibold text-brand-300"
+                >
+                  <span>{tagLabel}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveTag(tagLabel)}
+                    className="rounded hover:bg-brand-500/30 p-0.5 text-brand-200"
+                    title={lang === "vi" ? `Gỡ thẻ "${tagLabel}"` : `Remove tag "${tagLabel}"`}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))
+            ) : (
+              <span className="rounded-md border border-ink-700 bg-ink-850 px-2 py-0.5 text-mist-400">
+                {lang === "vi" ? "Chưa chọn thẻ" : "None selected"}
+              </span>
+            )}
             {course.grade ? (
-              <span className="text-mist-400">· Khối {course.grade}</span>
+              <span className="text-mist-400 ml-1">· {lang === "vi" ? `Khối ${course.grade}` : `Grade ${course.grade}`}</span>
             ) : null}
           </div>
         </div>
 
-        {/* Quick Select Presets */}
+        {/* Quick Select Presets (Multi-select) */}
         <div className="space-y-2">
           <label className="text-xs font-semibold text-mist-200 flex items-center justify-between">
             <span>{lang === "vi" ? "Chọn nhanh từ danh sách thẻ:" : "Choose from existing tags:"}</span>
             <span className="text-[11px] font-normal text-mist-400">
-              {lang === "vi" ? "Nhấp để chọn thẻ" : "Click to select"}
+              {lang === "vi" ? "Bấm để bật/tắt nhiều thẻ" : "Click to toggle multiple"}
             </span>
           </label>
-          <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto p-1 border border-ink-850 rounded-xl bg-ink-900/40">
+          <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto p-1.5 border border-ink-850 rounded-xl bg-ink-900/40">
             {selectableTags.map((tag) => {
               const TagIcon = getTagIconComponent(tag.iconName);
               const colorCfg = getTagColorConfig(tag.color);
-              const isSelected =
-                !customSubject.trim() &&
-                (selectedSubject.toLowerCase() === tag.label.toLowerCase() ||
-                  selectedSubject.toLowerCase() === tag.query.toLowerCase());
+              const isSelected = selectedTags.some((item) =>
+                tagMatchesPreset(item, tag, allKnownTerms),
+              );
 
               return (
                 <button
                   key={tag.id}
                   type="button"
-                  onClick={() => handleSelectPreset(tag)}
+                  onClick={() => handleTogglePreset(tag)}
                   className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
                     isSelected
                       ? `${colorCfg.activePillClass}`
@@ -207,9 +254,9 @@ export function EditCourseTagModal({
         {/* Or enter custom subject */}
         <div className="space-y-1.5">
           <label className="text-xs font-semibold text-mist-200">
-            {lang === "vi" ? "Hoặc tự nhập tên thẻ môn học mới:" : "Or enter custom subject tag:"}
+            {lang === "vi" ? "Hoặc thêm thẻ mới riêng cho bài:" : "Or add a custom tag:"}
           </label>
-          <div className="relative">
+          <div className="flex gap-2">
             <input
               type="text"
               value={customSubject}
@@ -217,16 +264,31 @@ export function EditCourseTagModal({
                 setCustomSubject(e.target.value);
                 setError(null);
               }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleAddCustomTag();
+                }
+              }}
               placeholder={lang === "vi" ? "Ví dụ: Địa lý, Triết học, Kinh tế..." : "e.g. Geography, Philosophy, Economics..."}
-              className="w-full rounded-xl border border-ink-800 bg-ink-900 px-3.5 py-2.5 text-xs sm:text-sm text-mist-100 placeholder:text-mist-500 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+              className="flex-1 rounded-xl border border-ink-800 bg-ink-900 px-3.5 py-2 text-xs sm:text-sm text-mist-100 placeholder:text-mist-500 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
             />
+            <button
+              type="button"
+              onClick={handleAddCustomTag}
+              disabled={!customSubject.trim()}
+              className="btn-ghost px-3 py-2 text-xs font-semibold shrink-0 disabled:opacity-40"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{lang === "vi" ? "Thêm" : "Add"}</span>
+            </button>
           </div>
-          {customSubject.trim() ? (
+          {pendingCustom ? (
             <p className="text-[11px] text-amber-500 flex items-center gap-1">
               <Sparkles className="h-3 w-3" />
               {lang === "vi"
-                ? `Sẽ lưu môn học: "${customSubject.trim()}"`
-                : `Will save subject: "${customSubject.trim()}"`}
+                ? `Sẽ thêm thẻ "${pendingCustom}" khi lưu`
+                : `Will also add tag "${pendingCustom}" on save`}
             </p>
           ) : null}
         </div>
@@ -266,7 +328,7 @@ export function EditCourseTagModal({
           <button
             type="button"
             onClick={handleSave}
-            disabled={saving || !effectiveSubject}
+            disabled={saving || effectiveTags.length === 0}
             className="btn-primary text-xs px-5 py-2 font-bold inline-flex items-center gap-1.5"
           >
             {saving ? (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Tags,
   Plus,
@@ -38,10 +38,17 @@ export function ManageTagsModal({
   const [newLabelVi, setNewLabelVi] = useState("");
   const [newLabelEn, setNewLabelEn] = useState("");
   const [newQuery, setNewQuery] = useState("");
+  const [isQueryEdited, setIsQueryEdited] = useState(false);
   const [newIconName, setNewIconName] = useState("BookOpen");
   const [newColor, setNewColor] = useState<string>("sky");
   const [activeColorPickerTagId, setActiveColorPickerTagId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setCurrentTags(tags);
+    }
+  }, [isOpen, tags]);
 
   if (!isOpen) return null;
 
@@ -60,7 +67,7 @@ export function ManageTagsModal({
     }
 
     const en = newLabelEn.trim() || vi;
-    const query = newQuery.trim() || vi;
+    const query = (isQueryEdited ? newQuery.trim() : vi) || vi;
     const id = `custom_${Date.now()}_${vi.toLowerCase().replace(/[^a-z0-9]/g, "")}`;
 
     const newTag: SubjectTag = {
@@ -81,6 +88,7 @@ export function ManageTagsModal({
     setNewLabelVi("");
     setNewLabelEn("");
     setNewQuery("");
+    setIsQueryEdited(false);
     setNewIconName("BookOpen");
     setNewColor("sky");
     setError(null);
@@ -283,8 +291,9 @@ export function ManageTagsModal({
                   type="text"
                   value={newLabelVi}
                   onChange={(e) => {
-                    setNewLabelVi(e.target.value);
-                    if (!newQuery) setNewQuery(e.target.value);
+                    const nextVal = e.target.value;
+                    setNewLabelVi(nextVal);
+                    if (!isQueryEdited) setNewQuery(nextVal);
                   }}
                   placeholder={lang === "vi" ? "VD: Địa lý, Triết học..." : "e.g. Geography..."}
                   className="w-full rounded-xl border border-ink-800 bg-ink-900 px-3 py-2 text-xs text-mist-100 placeholder:text-mist-500 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
@@ -307,12 +316,16 @@ export function ManageTagsModal({
 
             <div className="space-y-1">
               <label className="text-[11px] font-medium text-mist-300">
-                {lang === "vi" ? "Từ khóa tìm kiếm (Query)" : "Search Query"}
+                {lang === "vi" ? "Từ khóa khớp thẻ (Query)" : "Tag Match Keyword"}
               </label>
               <input
                 type="text"
                 value={newQuery}
-                onChange={(e) => setNewQuery(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setNewQuery(val);
+                  setIsQueryEdited(val.trim().length > 0);
+                }}
                 placeholder={lang === "vi" ? "VD: Địa lý (hoặc để trống sẽ tự lấy tên thẻ)" : "Search keyword..."}
                 className="w-full rounded-xl border border-ink-800 bg-ink-900 px-3 py-2 text-xs text-mist-100 placeholder:text-mist-500 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
               />
