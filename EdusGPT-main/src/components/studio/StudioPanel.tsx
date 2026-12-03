@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import { cleanLatex } from "@/lib/lesson/inline";
+import { notesRequestNoImages } from "@/lib/format";
 import {
   TriangleAlert,
   CircleCheck,
@@ -621,13 +622,8 @@ export function StudioPanel() {
   // The voice is chosen here rather than in the player, because picking a voice
   // by name is a guess and picking one by ear is not. See VoiceChooser.
   const [voice, setVoice] = useState("");
-  // Illustrations. Seeded from the chosen style rather than from `true`, because
-  // "minimalist" and "visual story" disagree about pictures and the style is the
-  // setting that says which of the two this is. Changing the style resets this;
-  // the two controls are a starting point, and the switch stays adjustable after.
-  const [useImages, setUseImages] = useState(
-    PRESENTATION_STYLES.find((item) => item.id === DEFAULT_PRESENTATION_STYLE)?.images ?? true,
-  );
+  // Illustrations default to off; users can enable them in Advanced Options.
+  const [useImages, setUseImages] = useState(false);
   // Explicit language must be picked before choosing a narration voice so a
   // lesson never mismatches text language and speech voice.
   const [language, setLanguage] = useState("");
@@ -662,10 +658,7 @@ export function StudioPanel() {
     setUseImages(style.images);
   }, []);
 
-  const defaultImages = useMemo(
-    () => PRESENTATION_STYLES.find((item) => item.id === DEFAULT_PRESENTATION_STYLE)?.images ?? true,
-    [],
-  );
+  const defaultImages = false;
 
   const settingsLoadedRef = useRef(false);
 
@@ -923,7 +916,7 @@ export function StudioPanel() {
       pattern,
       motion,
       voice,
-      useImages,
+      useImages: notesRequestNoImages(notes) ? false : useImages,
       showPointer,
       pointerColor,
       style: styleId,

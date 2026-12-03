@@ -14,6 +14,7 @@ import {
   resolvePresentationStyle,
 } from "@/lib/lesson/presentation-styles";
 import { resolveLessonLanguage } from "@/lib/lesson/lesson-languages";
+import { notesRequestNoImages } from "@/lib/format";
 import { pickVoice } from "@/lib/lesson/voices";
 import { coerceLesson } from "@/lib/lesson/validate";
 import {
@@ -1227,9 +1228,10 @@ export async function POST(request: NextRequest) {
   const requestedTheme = typeof body.theme === "string" ? body.theme.trim().slice(0, 40) : "";
   const theme: SlideTheme = requestedTheme || style.theme;
 
-  // The style decides the picture policy; the switch overrides it. Defaulting
-  // to the style rather than to `true` is what makes "minimalist" mean anything.
-  const useImages = body.useImages ?? (style.images !== undefined ? style.images : true);
+  // Pictures default to off unless explicitly enabled, and explicit no-image
+  // instructions in the teacher's extra notes always override the toggle.
+  const requestedImages = body.useImages ?? false;
+  const useImages = notesRequestNoImages(body.notes) ? false : requestedImages;
 
   // The length preset owns the scene count, because a scene count and a duration
   // are the same decision written twice. The cap is raised well past the longest
