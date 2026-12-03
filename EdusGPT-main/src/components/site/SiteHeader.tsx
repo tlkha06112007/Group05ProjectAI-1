@@ -207,7 +207,7 @@ export function SiteHeader() {
 
       {/* YouTube-style Navigation Drawer (Slide-over from Left) */}
       {drawerOpen ? (
-        <div className="fixed inset-0 z-50 flex">
+        <div className="fixed inset-0 z-[80] flex">
           {/* Backdrop */}
           <div
             className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
@@ -216,7 +216,7 @@ export function SiteHeader() {
           />
 
           {/* Drawer content */}
-          <div className="relative z-50 flex h-full w-72 max-w-[85vw] flex-col border-r border-ink-800/90 bg-ink-950 p-3 shadow-2xl transition-transform">
+          <div className="relative z-[80] flex h-full w-72 max-w-[85vw] flex-col border-r border-ink-800/90 bg-ink-950 p-3 shadow-2xl transition-transform">
             {/* Drawer Header */}
             <div className="flex h-12 items-center gap-3 border-b border-ink-800/60 px-2 pb-2">
               <button
