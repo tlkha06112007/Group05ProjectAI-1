@@ -655,7 +655,6 @@ export function StudioPanel() {
   const chooseStyle = useCallback((style: PresentationStyle) => {
     setStyleId(style.id);
     setTheme(style.theme);
-    setUseImages(style.images);
   }, []);
 
   const defaultImages = false;
@@ -668,6 +667,7 @@ export function StudioPanel() {
       const raw = localStorage.getItem("edusgpt.studio-settings.v1");
       if (raw) {
         const parsed = JSON.parse(raw) as {
+          version?: number;
           styleId?: string;
           lessonLength?: LessonLengthId;
           theme?: SlideTheme;
@@ -699,7 +699,7 @@ export function StudioPanel() {
         if (parsed.motion && typeof parsed.motion === "string") {
           setMotion(parsed.motion);
         }
-        if (typeof parsed.useImages === "boolean") {
+        if ((parsed.version ?? 1) >= 2 && typeof parsed.useImages === "boolean") {
           setUseImages(parsed.useImages);
         }
         if (isLessonLanguage(parsed.language)) {
@@ -740,6 +740,7 @@ export function StudioPanel() {
     if (!settingsLoadedRef.current) return;
     try {
       const payload = {
+        version: 2,
         styleId,
         lessonLength,
         theme,

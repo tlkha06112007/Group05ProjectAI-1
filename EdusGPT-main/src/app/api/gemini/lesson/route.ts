@@ -1899,7 +1899,23 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         // shows the finished slide and reads its voice-over straight away,
         // instead of waiting for the whole deck. The position still travels
         // with the event so the client never depends on arrival order.
+        const stripImagesFromScene = (sceneObj: Record<string, unknown>) => {
+          delete sceneObj.imageQuery;
+          delete sceneObj.imagePrompt;
+          if (Array.isArray(sceneObj.blocks)) {
+            for (const block of sceneObj.blocks) {
+              if (block && typeof block === "object") {
+                delete (block as { imageQuery?: unknown }).imageQuery;
+                delete (block as { imagePrompt?: unknown }).imagePrompt;
+              }
+            }
+          }
+        };
+
         const reportScene = (index: number, result: Record<string, unknown>) => {
+          if (!useImages) {
+            stripImagesFromScene(result);
+          }
           scenes[index] = result;
           draftDone += 1;
           const stats = sceneStats.get(index);
@@ -2210,8 +2226,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         // lesson on disk matches the toggle the teacher actually set.
         if (!useImages) {
           for (const scene of scenes) {
-            delete (scene as { imageQuery?: unknown }).imageQuery;
-            delete (scene as { imagePrompt?: unknown }).imagePrompt;
+            stripImagesFromScene(scene);
           }
         }
 

@@ -180,7 +180,7 @@ export function courseMatchesTagFilters(
 }
 
 const NO_IMAGE_VI_PATTERN =
-  /(?:^|[\s,;.(])(?:khong|ko|k|dung|bo|xoa|tat|huy|tranh|cam|loai\s+bo)\s+(?:can\s+|muon\s+|dung\s+|tao\s+|ve\s+|chen\s+|them\s+|lay\s+|co\s+|hien\s+)?(?:het\s+|tat\s+ca\s+|bat\s+ky\s+)?(?:hinh\s+)?anh(?:\s+minh\s+hoa)?\b|\b(?:chi\s+dung\s+chu|chi\s+chu|chi\s+text|thuan\s+chu)\b/;
+  /(?:^|[\s,;.(])(?:khong|ko|k|dung|bo|xoa|tat|huy|tranh|cam|loai\s+bo)\s+(?:can\s+|muon\s+|dung\s+|tao\s+|ve\s+|chen\s+|them\s+|lay\s+|co\s+|hien\s+|de\s+)?(?:het\s+|tat\s+ca\s+|bat\s+ky\s+)?(?:phan\s+)?(?:hinh\s+anh|hinh|anh)(?:\s+minh\s+hoa)?\b|\b(?:chi\s+dung\s+chu|chi\s+chu|chi\s+text|thuan\s+chu)\b/;
 
 const NO_IMAGE_EN_PATTERN =
   /\b(?:no|without|remove|delete|drop|skip|omit|disable|exclude|avoid)\s+(?:any\s+|all\s+)?(?:images?|pictures?|illustrations?|photos?)\b|\b(?:do\s+not|don'?t)\s+(?:use|include|generate|add|draw|show)\s+(?:any\s+)?(?:images?|pictures?|illustrations?|photos?)\b|\btext[- ]only\b/;
