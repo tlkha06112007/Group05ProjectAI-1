@@ -178,3 +178,20 @@ export function courseMatchesTagFilters(
     courseTags.some((tag) => courseTagMatchesFilter(tag, filter, knownKeys)),
   );
 }
+
+const NO_IMAGE_VI_PATTERN =
+  /(?:^|[\s,;.(])(?:khong|ko|k|dung|bo|xoa|tat|huy|tranh|cam|loai\s+bo)\s+(?:can\s+|muon\s+|dung\s+|tao\s+|ve\s+|chen\s+|them\s+|lay\s+|co\s+|hien\s+|de\s+)?(?:het\s+|tat\s+ca\s+|bat\s+ky\s+)?(?:phan\s+)?(?:hinh\s+anh|hinh|anh)(?:\s+minh\s+hoa)?\b|\b(?:chi\s+dung\s+chu|chi\s+chu|chi\s+text|thuan\s+chu)\b/;
+
+const NO_IMAGE_EN_PATTERN =
+  /\b(?:no|without|remove|delete|drop|skip|omit|disable|exclude|avoid)\s+(?:any\s+|all\s+)?(?:images?|pictures?|illustrations?|photos?)\b|\b(?:do\s+not|don'?t)\s+(?:use|include|generate|add|draw|show)\s+(?:any\s+)?(?:images?|pictures?|illustrations?|photos?)\b|\btext[- ]only\b/;
+
+/**
+ * Returns true if the teacher's extra notes explicitly ask to remove or omit
+ * slide illustrations (so notes override the Advanced "useImages" toggle).
+ */
+export function notesRequestNoImages(notes?: string | null): boolean {
+  if (!notes || typeof notes !== "string") return false;
+  const normalized = normalizeVietnameseSearch(notes);
+  if (!normalized) return false;
+  return NO_IMAGE_VI_PATTERN.test(normalized) || NO_IMAGE_EN_PATTERN.test(normalized);
+}
