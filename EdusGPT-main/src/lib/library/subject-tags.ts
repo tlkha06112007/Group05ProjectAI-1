@@ -20,6 +20,7 @@ import {
   Stethoscope,
   type LucideIcon,
 } from "lucide-react";
+import { courseMatchesTagFilters, normalizeVietnameseSearch } from "@/lib/format";
 
 export interface TagColorConfig {
   id: string;
@@ -197,6 +198,101 @@ export function getTagIconComponent(iconName: string): LucideIcon {
 }
 
 const STORAGE_KEY = "edusgpt.subject_tags.v1";
+const DISMISSED_TAGS_KEY = "edusgpt.dismissed_subject_tags.v1";
+const UNTAGGED_PLACEHOLDERS = new Set(["chung", "general", "all", "tat ca"]);
+
+function inferTagAppearance(label: string): { iconName: string; color: string } {
+  const s = normalizeVietnameseSearch(label);
+  if (s.includes("music") || s.includes("am nhac")) return { iconName: "Music", color: "rose" };
+  if (s.includes("art") || s.includes("my thuat") || s.includes("hoi hoa")) return { iconName: "Palette", color: "orange" };
+  if (s.includes("dia ly") || s.includes("geo")) return { iconName: "Globe", color: "emerald" };
+  if (s.includes("kinh te") || s.includes("econ") || s.includes("finance")) return { iconName: "TrendingUp", color: "teal" };
+  if (s.includes("triet") || s.includes("philo")) return { iconName: "Compass", color: "amber" };
+  if (s.includes("ai") || s.includes("ky nang")) return { iconName: "Sparkles", color: "cyan" };
+  if (s.includes("y te") || s.includes("suc khoe") || s.includes("med")) return { iconName: "Stethoscope", color: "rose" };
+  if (s.includes("cong nghe") || s.includes("tech")) return { iconName: "Cpu", color: "cyan" };
+  return { iconName: "BookOpen", color: "sky" };
+}
+
+/**
+ * Ensures any custom tags assigned to courses exist in the Library filter bar
+ * (unless explicitly dismissed by the user in Manage Tags), ignoring generic
+ * placeholders like "Chung" / "General".
+ */
+export function mergeCourseTagsIntoSubjectTags(
+  existingTags: SubjectTag[],
+  courseTagNames: string[],
+  dismissedKeys: Set<string> = new Set(),
+): { nextTags: SubjectTag[]; added: SubjectTag[] } {
+  let next = [...existingTags];
+  const added: SubjectTag[] = [];
+
+  for (const rawName of courseTagNames) {
+    const clean = rawName.trim().slice(0, 80);
+    if (!clean) continue;
+    const norm = normalizeVietnameseSearch(clean);
+    if (!norm || UNTAGGED_PLACEHOLDERS.has(norm) || dismissedKeys.has(norm)) continue;
+
+    const filterable = next.filter((t) => t.id !== "all");
+    const allKnownTerms = filterable
+      .flatMap((t) => [t.label, t.labelEn, t.query])
+      .filter(Boolean);
+
+    const alreadyCovered = filterable.some((tag) =>
+      courseMatchesTagFilters(
+        [clean],
+        [{ id: tag.id, terms: [tag.label, tag.labelEn, tag.query], isCustom: tag.isCustom }],
+        allKnownTerms,
+      ),
+    );
+    if (alreadyCovered) continue;
+
+    const appearance = inferTagAppearance(clean);
+    const slug = norm.replace(/[^a-z0-9]+/g, "") || "tag";
+    let candidateId = `custom_${slug}`;
+    let suffix = 1;
+    while (next.some((tag) => tag.id === candidateId)) {
+      candidateId = `custom_${slug}_${suffix++}`;
+    }
+    const created: SubjectTag = {
+      id: candidateId,
+      label: clean,
+      labelEn: clean,
+      query: clean,
+      iconName: appearance.iconName,
+      color: appearance.color,
+      isCustom: true,
+    };
+    next = [...next, created];
+    added.push(created);
+  }
+
+  return { nextTags: next, added };
+}
+
+export function loadDismissedTagKeys(): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = localStorage.getItem(DISMISSED_TAGS_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return new Set(parsed.filter((item): item is string => typeof item === "string" && item.length > 0));
+    }
+  } catch {
+    // ignore
+  }
+  return new Set();
+}
+
+export function saveDismissedTagKeys(keys: Set<string>): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(DISMISSED_TAGS_KEY, JSON.stringify([...keys]));
+  } catch {
+    // ignore
+  }
+}
 
 export function loadSavedSubjectTags(): SubjectTag[] {
   if (typeof window === "undefined") return DEFAULT_SUBJECT_TAGS;
@@ -244,6 +340,7 @@ export function resetSubjectTagsToDefault(): SubjectTag[] {
   if (typeof window !== "undefined") {
     try {
       localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(DISMISSED_TAGS_KEY);
     } catch {
       // ignore
     }
