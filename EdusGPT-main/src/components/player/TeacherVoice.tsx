@@ -21,8 +21,8 @@ const COPY = {
     voiceTurnOff: "Turn off the AI teacher voice",
     voiceTurnOn: "Turn on the AI teacher voice (TTS)",
     voiceChipLabel: "Voice:",
-    voicePreparing: "preparing",
-    voiceTeaching: "Teaching",
+    voicePreparing: "Prep",
+    voiceTeaching: "Live",
     voiceOn: "On",
     voiceOff: "Off",
     voiceSelectLabel: "Choose narration voice",
@@ -33,9 +33,9 @@ const COPY = {
     voiceServerFallback: "Máy chủ không đọc được. Dùng giọng trình duyệt.",
     voiceTurnOff: "Tắt giọng đọc giáo viên AI",
     voiceTurnOn: "Bật giọng đọc giáo viên AI (TTS)",
-    voiceChipLabel: "Giọng đọc:",
-    voicePreparing: "đang chuẩn bị",
-    voiceTeaching: "Đang giảng bài",
+    voiceChipLabel: "Giọng:",
+    voicePreparing: "Đang tạo",
+    voiceTeaching: "Đang đọc",
     voiceOn: "Bật",
     voiceOff: "Tắt",
     voiceSelectLabel: "Chọn giọng đọc",
@@ -921,11 +921,11 @@ export function TeacherVoice({
   return (
     /* min-w-0 + flex-wrap: grouped into one compact pill so voice toggle and
        selector read as one control instead of two competing boxes. */
-    <div className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-0.5 rounded-xl border border-ink-700/80 bg-ink-900/60 p-0.5">
+    <div className="inline-flex min-w-0 max-w-full flex-nowrap items-center gap-0.5 rounded-xl border border-ink-700/80 bg-ink-900/60 p-0.5">
       <button
         type="button"
         onClick={toggle}
-        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-semibold transition-colors ${
           enabled
             ? "bg-brand-500/15 text-brand-200"
             : "text-mist-400 hover:text-mist-200"
@@ -946,12 +946,12 @@ export function TeacherVoice({
       </button>
 
       {enabled && (
-        <div className="relative inline-flex items-center justify-center border-l border-ink-700/70 px-3 py-1.5 text-xs font-medium text-mist-200 hover:text-mist-50 transition-colors">
+        <div className="relative inline-flex min-w-0 items-center justify-center border-l border-ink-700/70 px-2 py-1 text-xs font-medium text-mist-200 hover:text-mist-50 transition-colors">
           <label className="sr-only" htmlFor="tts-voice">
             {t.voiceSelectLabel}
           </label>
-          <span className="pointer-events-none flex items-center justify-center gap-1.5 text-center">
-            <span className="truncate">
+          <span className="pointer-events-none flex min-w-0 items-center justify-center gap-1 text-center">
+            <span className="max-w-[7.5rem] truncate xl:max-w-[9.5rem]">
               {formatVoiceLabel(voices.find((v) => v.id === voice)?.label ?? voice, currentLang)}
             </span>
             <ChevronDown className="h-3.5 w-3.5 shrink-0 text-mist-400" aria-hidden="true" />

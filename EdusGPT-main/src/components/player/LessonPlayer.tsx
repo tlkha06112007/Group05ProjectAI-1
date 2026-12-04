@@ -40,7 +40,7 @@ import { FlashcardModal } from "./FlashcardModal";
 import { QuizModal } from "./QuizModal";
 import { TeacherVoice, type CachedNarration, type VoiceState } from "./TeacherVoice";
 import { LessonLoadingModal } from "./LessonLoadingModal";
-import { createNarrationChannel } from "@/lib/karaoke";
+import { createNarrationChannel, setChannelWords } from "@/lib/karaoke";
 import { ClassroomAgentChat } from "./ClassroomAgentChat";
 import { useCopy } from "@/i18n/provider";
 
@@ -868,12 +868,12 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
         {/* Left column: Video stage, toolbar, transport controls */}
         <div className="relative flex min-w-0 flex-col space-y-2 lg:min-h-0 lg:gap-1.5 lg:space-y-0 lg:overflow-y-auto">
           {/* toolbar */}
-          <div className="panel relative z-30 flex flex-wrap items-center justify-between gap-2 p-2">
-            {/* Left controls: search, subject chip, teacher voice */}
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          <div className="panel relative z-30 flex flex-wrap items-center justify-between gap-1.5 px-2 py-1.5 lg:flex-nowrap">
+            {/* Left controls: search, teacher voice, active slide indicator */}
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 lg:flex-nowrap">
               {/* Thanh tìm kiếm & chọn bài giảng thông minh */}
               <div
-                className="relative z-40 min-w-[12rem] sm:min-w-[14rem] max-w-[20rem] flex-1"
+                className="relative z-40 min-w-[7.5rem] flex-1 basis-32 lg:max-w-[16rem] lg:basis-auto"
                 onBlur={(e) => {
                   if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
                     setLessonSearchOpen(false);
@@ -900,7 +900,7 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
                       }
                     }}
                     placeholder={t.playerSearchPlaceholder}
-                    className="w-full rounded-xl border border-ink-700 bg-ink-900/90 py-1.5 pl-8 pr-7 text-xs text-mist-100 placeholder:text-mist-500 focus:border-brand-500 focus:outline-none transition-colors truncate shadow-inner"
+                    className="w-full rounded-xl border border-ink-700 bg-ink-900/90 py-1.5 pl-7 pr-6 text-xs text-mist-100 placeholder:text-mist-500 focus:border-brand-500 focus:outline-none transition-colors truncate shadow-inner"
                   />
                   {lessonSearchOpen && lessonSearch ? (
                     <button
@@ -1034,43 +1034,44 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
                     if (update.type === "position") {
                       narration.live = { sceneIndex: update.sceneIndex, time: update.time };
                     } else if (update.type === "words") {
-                      narration.words.set(update.sceneIndex, update.words);
+                      setChannelWords(narration, update.sceneIndex, update.words);
+                    } else if (update.type === "stop") {
+                      narration.live = null;
                     }
                   }}
                 />
               </div>
 
-              {/* Which slide the voice is on, so a silent gap reads as "loading",
-                  not "broken". */}
+              {/* Which slide the voice is on, kept compact so it never wraps the toolbar at 100% zoom. */}
               {voiceState.status !== "idle" && voiceState.sceneIndex !== null ? (
                 <span
-                  className={`chip shrink-0 ${voiceState.status === "preparing"
+                  className={`chip shrink-0 whitespace-nowrap !px-2 !py-1 !text-[11px] ${voiceState.status === "preparing"
                     ? "border-gold-500/60 bg-gold-500/10 text-gold-600"
                     : "border-brand-500/60 bg-brand-500/10 text-brand-300"
                     }`}
-                  title={voiceState.sceneTitle}
+                  title={`${voiceState.status === "preparing" ? t.playerVoicePreparing : t.playerVoiceSpeaking} slide ${voiceState.sceneIndex + 1}/${lesson.scenes.length}${voiceState.sceneTitle ? ` · ${voiceState.sceneTitle}` : ""}`}
                 >
                   {voiceState.status === "preparing" ? (
-                    <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                    <LoaderCircle className="h-3 w-3 animate-spin" />
                   ) : (
-                    <Volume2 className="h-3.5 w-3.5" />
+                    <Volume2 className="h-3 w-3" />
                   )}
-                  {voiceState.status === "preparing" ? t.playerVoicePreparing : t.playerVoiceSpeaking}{" "}
-                  slide{" "}
-                  {voiceState.sceneIndex + 1}/{lesson.scenes.length}
+                  <span className="tabular-nums">
+                    {voiceState.sceneIndex + 1}/{lesson.scenes.length}
+                  </span>
                 </span>
               ) : null}
             </div>
 
-            {/* Right actions: Export HTML/JSON/SRT, AI chat, Quiz, Flashcards */}
-            <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 shrink-0">
+            {/* Right actions: Export HTML/JSON/SRT, Quiz, Flashcards */}
+            <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-1.5 lg:flex-nowrap">
               {/* Export dropdown */}
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => setExportDropdownOpen((v) => !v)}
                   disabled={exporting}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-ink-600 bg-ink-900/60 px-3 py-2 text-xs font-semibold text-mist-200 transition-colors hover:bg-ink-800 hover:text-mist-50 disabled:pointer-events-none disabled:opacity-60"
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-ink-600 bg-ink-900/60 px-2.5 py-1.5 text-xs font-semibold text-mist-200 transition-colors hover:bg-ink-800 hover:text-mist-50 disabled:pointer-events-none disabled:opacity-60"
                 >
                   {exporting ? (
                     <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
@@ -1120,7 +1121,7 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
               </div>
               <Link
                 href={`/quiz?c=${encodeURIComponent(lesson.id)}`}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-gold-500/40 bg-gold-500/10 px-3 py-2 text-xs font-semibold text-gold-300 transition-colors hover:bg-gold-500/20"
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-gold-500/40 bg-gold-500/10 px-2.5 py-1.5 text-xs font-semibold text-gold-300 transition-colors hover:bg-gold-500/20"
                 title={t.playerQuizTitle}
               >
                 <HelpCircle className="h-3.5 w-3.5 text-gold-400" />
@@ -1129,7 +1130,7 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
 
               <Link
                 href={`/flashcard?c=${encodeURIComponent(lesson.id)}`}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-brand-500/40 bg-brand-500/10 px-3 py-2 text-xs font-semibold text-brand-200 transition-colors hover:bg-brand-500/20"
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-brand-500/40 bg-brand-500/10 px-2.5 py-1.5 text-xs font-semibold text-brand-200 transition-colors hover:bg-brand-500/20"
                 title={t.playerFlashcardsTitle}
               >
                 <Sparkles className="h-3.5 w-3.5 text-brand-300" />

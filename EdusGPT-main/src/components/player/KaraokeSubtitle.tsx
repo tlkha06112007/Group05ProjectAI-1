@@ -50,34 +50,38 @@ export function KaraokeSubtitle({
   const trackRef = useRef<KaraokeTrack | null>(null);
   const lastLitRef = useRef(-2);
   const frameRef = useRef<number | null>(null);
-  /** How many word marks the current alignment was built from. */
   const builtForRef = useRef<string | null>(null);
 
-  /**
-   * How many marks this scene's timings hold, as a string so a ref compare
-   * decides whether anything changed.
-   */
   const [marksVersion, setMarksVersion] = useState(0);
 
   useEffect(() => {
-    const size = () => String(channel.words.get(sceneIndex)?.length ?? 0);
-    let builtFor = size();
-    if (builtFor !== builtForRef.current) {
-      builtForRef.current = builtFor;
+    const signature = () =>
+      `${channel.wordsVersion ?? 0}:${channel.words.get(sceneIndex)?.length ?? 0}`;
+    const current = signature();
+    if (current !== builtForRef.current) {
+      builtForRef.current = current;
       setMarksVersion((value) => value + 1);
+    }
+
+    const onWordsChange = () => {
+      const next = signature();
+      if (next === builtForRef.current) return;
+      builtForRef.current = next;
+      setMarksVersion((value) => value + 1);
+    };
+
+    const listeners = channel.wordsListeners;
+    if (listeners) {
+      listeners.add(onWordsChange);
+      return () => {
+        listeners.delete(onWordsChange);
+      };
     }
 
     let waits = 0;
     const poll = window.setInterval(() => {
-      const current = size();
-      if (current === builtFor) {
-        if ((waits += 1) > 80) window.clearInterval(poll);
-        return;
-      }
-      builtFor = current;
-      builtForRef.current = current;
-      window.clearInterval(poll);
-      setMarksVersion((value) => value + 1);
+      onWordsChange();
+      if ((waits += 1) > 80) window.clearInterval(poll);
     }, 250);
 
     return () => window.clearInterval(poll);

@@ -433,6 +433,10 @@ export interface ScoreOptions {
   cueTarget?: string | null;
   /** Previously held target in this scene, used for smooth temporal continuity. */
   previousTarget?: string | null;
+  /** Exact caption clause currently being spoken (weighted above full-sentence context). */
+  sliceText?: string | null;
+  /** Reading progression through the current slide (0..1) and consecutive slices held. */
+  progress?: { ratio: number; heldSlices: number };
 }
 
 /**
@@ -456,11 +460,15 @@ export function scoreCandidates(
 ): string | null {
   if (candidates.length === 0) return null;
 
-  const spokenTokens = contentTokens(sentenceText);
-  if (spokenTokens.length === 0 && !options?.cueTarget) return null;
+  const activeText = options?.sliceText?.trim() ? options.sliceText : sentenceText;
+  const activeTokens = contentTokens(activeText);
+  const fullTokens = contentTokens(sentenceText);
+  if (activeTokens.length === 0 && fullTokens.length === 0 && !options?.cueTarget) return null;
 
-  const spokenTokenSet = new Set(spokenTokens);
-  const spokenBigramSet = new Set(extractBigrams(sentenceText));
+  const activeTokenSet = new Set(activeTokens);
+  const activeBigramSet = new Set(extractBigrams(activeText));
+  const fullTokenSet = new Set(fullTokens);
+  const fullBigramSet = new Set(extractBigrams(sentenceText));
 
   // Compute Document Frequency (DF) across candidates
   const candidateTokenSets = candidates.map((c) => new Set(contentTokens(c.text)));
@@ -480,55 +488,97 @@ export function scoreCandidates(
 
   for (let idx = 0; idx < candidates.length; idx += 1) {
     const candidate = candidates[idx];
+    // Monotonic forward reading flow on the same scene: once the narration moves
+    // past an element, never jump backward onto earlier bullets/steps or headers.
+    // (Side figures like `image` may still transition back/forth in split layouts.)
+    if (prevIdx !== -1 && idx < prevIdx && candidate.key !== "image" && options?.previousTarget !== "image") {
+      continue;
+    }
+    if (prevIdx > 1 && (candidate.key === "title" || candidate.key === "subtitle")) {
+      continue;
+    }
+
     const cTokens = contentTokens(candidate.text);
     const cBigrams = extractBigrams(candidate.text);
 
     let score = 0;
+    let literalEvidence = 0;
 
-    // 1) Weighted Unigram Matches (IDF weighting)
+    // 1) Weighted Unigram Matches (IDF weighting), prioritizing exact spoken clause
     const seen = new Set<string>();
+    let fullContextBonus = 0;
     for (const t of cTokens) {
-      if (!seen.has(t) && spokenTokenSet.has(t)) {
-        seen.add(t);
-        const df = docFreq.get(t) ?? 1;
-        // High weight for distinct words, low weight for ubiquitous words
-        const idfWeight = df === 1 ? 3.5 : df === 2 ? 1.6 : 0.6;
+      if (seen.has(t)) continue;
+      seen.add(t);
+      const df = docFreq.get(t) ?? 1;
+      const idfWeight = df === 1 ? 3.5 : df === 2 ? 1.6 : 0.6;
+      if (activeTokenSet.has(t)) {
         score += idfWeight;
+        literalEvidence += idfWeight;
+      } else if (fullTokenSet.has(t) && fullContextBonus < 1.5) {
+        const delta = Math.min(1.5 - fullContextBonus, idfWeight * 0.15);
+        fullContextBonus += delta;
+        score += delta;
+        literalEvidence += delta;
       }
     }
 
     // 2) Bigram Matches (compound noun phrases)
     const seenBigrams = new Set<string>();
     for (const bg of cBigrams) {
-      if (!seenBigrams.has(bg) && spokenBigramSet.has(bg)) {
-        seenBigrams.add(bg);
+      if (seenBigrams.has(bg)) continue;
+      seenBigrams.add(bg);
+      if (activeBigramSet.has(bg)) {
         score += 3.0;
+        literalEvidence += 3.0;
+      } else if (fullBigramSet.has(bg)) {
+        score += 0.6;
+        literalEvidence += 0.6;
       }
     }
 
-    // 3) AI Cue Alignment: authoritative prior when a specific cue target exists on the slide
-    //    (unless the cue tries to reset to `title` mid-slide after we already moved past it).
+    // 3) AI Cue Alignment: strong prior when introducing a new target (or holding
+    //    the opening title/subtitle during sentence 0). Once inside body items, a
+    //    repeated cue gives only a tiny nudge so short cue lists never lock onto bullet-0.
     const isCue = Boolean(options?.cueTarget && candidate.key === options.cueTarget);
-    if (isCue) {
-      score += candidate.key === "title" && prevIdx > 0 ? 1.5 : 12.0;
+    const isBackward = prevIdx !== -1 && idx < prevIdx;
+    if (isCue && !isBackward) {
+      if (candidate.key !== options?.previousTarget) {
+        score += 12.0;
+      } else if (prevIdx <= 1) {
+        score += 4.0;
+      } else {
+        score += 0.5;
+      }
     }
 
     // 4) Monotonic reading-order progression: reward holding or advancing to the next
-    //    element in slide order, and strongly penalize backward jumps caused by repeated terms.
+    //    element in slide order, and nudge onto unvisited body bullets/steps when
+    //    the previous element has already been held while the slide nears completion.
     if (prevIdx !== -1) {
       if (idx === prevIdx) {
         score += 1.2;
       } else if (idx === prevIdx + 1) {
         score += 1.8;
+        if (options?.progress) {
+          const { ratio, heldSlices } = options.progress;
+          const expectedIdx = Math.round(ratio * (candidates.length - 1));
+          const isListStep = candidate.key.startsWith("bullet-") || candidate.key.startsWith("step-");
+          if (isListStep && heldSlices >= 2 && ratio >= 0.75) {
+            score += 11.5;
+          } else if (heldSlices >= 1 && (prevIdx < expectedIdx || ratio >= 0.75)) {
+            score += ratio >= 0.75 ? 4.0 : 2.6;
+          }
+        }
       } else if (idx > prevIdx) {
         score += 0.3;
-      } else if (!isCue) {
+      } else {
         score -= 6.0;
       }
     }
 
     // 5) Rank priority: specific slide elements outrank generic title
-    if (candidate.rank > 0 && score > 1.0) {
+    if (candidate.rank > 0 && literalEvidence > 1.0) {
       score += candidate.rank * 0.3;
     }
 
@@ -540,10 +590,12 @@ export function scoreCandidates(
 
   // Threshold: must have meaningful match evidence (score >= 1.8)
   if (!best || bestScore < 1.8) {
-    // If AI cue target is valid and present in candidates, fallback to cue
+    // Only fall back to AI cue if it respects forward continuity
     if (options?.cueTarget) {
-      const cueMatch = candidates.find((c) => c.key === options.cueTarget);
-      if (cueMatch) return cueMatch.key;
+      const cueIdx = candidates.findIndex((c) => c.key === options.cueTarget);
+      if (cueIdx !== -1 && (prevIdx === -1 || cueIdx >= prevIdx)) {
+        return candidates[cueIdx].key;
+      }
     }
     return null;
   }
