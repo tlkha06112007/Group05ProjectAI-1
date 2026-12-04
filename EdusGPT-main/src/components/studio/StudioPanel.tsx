@@ -842,15 +842,25 @@ export function StudioPanel() {
   // The final lesson arrives on the stream's `done` event; mirror it into the
   // panel so the preview/save/open buttons light up.
   const finishedLesson = stream.progress.lesson;
+  const savedFinishedIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (!finishedLesson) return;
     setLesson(finishedLesson);
+    if (savedFinishedIdRef.current === finishedLesson.id) return;
+    savedFinishedIdRef.current = finishedLesson.id;
 
-    // Persist straight away. Without this the lesson only ever existed in this
-    // tab: opening it sent the player to /api/courses, found nothing, and fell
-    // back to the sample — so a Python lesson came back as Newton's law.
+    // Wait briefly so GenerationTimeline's single-flight saveRunToLibrary completes first
+    // if active, or verify/persist cleanly so opening the player never misses.
     void (async () => {
       try {
+        const checkRes = await fetch(`/api/courses?id=${encodeURIComponent(finishedLesson.id)}`, {
+          cache: "no-store",
+        });
+        if (checkRes.ok) {
+          setStored(loadStoredLessons());
+          setSavedId(finishedLesson.id);
+          return;
+        }
         const response = await fetch("/api/courses", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -865,7 +875,7 @@ export function StudioPanel() {
         setNotice(t.noticeLocal);
       }
     })();
-  }, [finishedLesson, t]);
+  }, [finishedLesson, stream.progress.log, t]);
   const streamError = stream.progress.error;
 
   useEffect(() => {
@@ -896,6 +906,7 @@ export function StudioPanel() {
     }
     setError(null);
     setSavedId(null);
+    savedFinishedIdRef.current = null;
 
     // Streamed: the outline shows up in seconds, then each scene lands in turn.
     // Subject and level are deliberately left out — the model reads them off the

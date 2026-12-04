@@ -48,7 +48,14 @@ export function ScenePointer({
   const ringRef = useRef<HTMLDivElement>(null);
   const pingRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef("");
-  const heldRef = useRef<{ scene: number; sentence: number; target: string } | null>(null);
+  const heldRef = useRef<{
+    scene: number;
+    sentence: number;
+    slice: number;
+    target: string;
+    firstSliceForTarget: number;
+  } | null>(null);
+  const posRef = useRef<{ dotX: number; dotY: number; ringX: number; ringY: number; ringW: number; ringH: number } | null>(null);
   const alignedRef = useRef<{
     key: string;
     sentences: AlignedSentence[];
@@ -104,6 +111,8 @@ export function ScenePointer({
       const hide = () => {
         if (stateRef.current !== "hidden") {
           stateRef.current = "hidden";
+          heldRef.current = null;
+          posRef.current = null;
           dot.style.opacity = "0";
           ring.style.opacity = "0";
           ping?.classList.remove("scene-pointer-ping-on");
@@ -126,10 +135,14 @@ export function ScenePointer({
 
       const narration = deckScene.narration;
       const marks = channel.words.get(live.sceneIndex) ?? [];
-      const cacheKey = `${deckScene.id}:${narration.length}:${marks.length}`;
+      const cacheKey = `${deckScene.id}:${narration.length}:${marks.length}:${channel.wordsVersion ?? 0}`;
       let aligned = alignedRef.current;
       if (!aligned || aligned.key !== cacheKey) {
-        const sentences = alignSentences(narration, marks, deckScene.duration);
+        const estimatedAudioSeconds =
+          marks.length > 0
+            ? marks[marks.length - 1].end
+            : Math.max(1.5, narration.split(/\s+/).filter(Boolean).length / 3.2);
+        const sentences = alignSentences(narration, marks, estimatedAudioSeconds);
         aligned = {
           key: cacheKey,
           sentences,
@@ -153,10 +166,14 @@ export function ScenePointer({
         }
         if (chosen !== -1) {
           sentence = chosen;
-        } else if (deckScene.duration > 0) {
+        } else {
+          const fallbackSpan =
+            marks.length > 0 && marks[marks.length - 1].end > 0
+              ? marks[marks.length - 1].end
+              : Math.max(1.5, narration.split(/\s+/).filter(Boolean).length / 3.2);
           sentence = Math.min(
             sentences.length - 1,
-            Math.max(0, Math.floor((live.time / deckScene.duration) * sentences.length)),
+            Math.max(0, Math.floor((live.time / fallbackSpan) * sentences.length)),
           );
         }
       }
@@ -169,6 +186,7 @@ export function ScenePointer({
         sentence,
       );
       const fullSentenceText = fullSentences[fullSentenceIndex] ?? narration;
+      const sliceText = aligned.sliceTexts[sentence] ?? fullSentenceText;
 
       // Single-scene surfaces (classroom, premiere) paint slide 0
       const domIndex = scene ? 0 : live.sceneIndex;
@@ -192,30 +210,43 @@ export function ScenePointer({
       const cue = cueIndex >= 0 ? pointerList[cueIndex] : undefined;
 
       // Reset continuity if entering a new scene or scrubbing backwards in the same scene
-      const previousTarget =
+      const sameSceneForward =
         heldRef.current &&
         heldRef.current.scene === live.sceneIndex &&
-        fullSentenceIndex >= heldRef.current.sentence
-          ? heldRef.current.target
-          : null;
+        fullSentenceIndex >= heldRef.current.sentence &&
+        sentence >= heldRef.current.slice;
+      const previousTarget = sameSceneForward ? heldRef.current!.target : null;
+      const sliceRatio = sentences.length > 1 ? sentence / (sentences.length - 1) : 0;
+      const heldSlices =
+        sameSceneForward && heldRef.current
+          ? Math.max(0, sentence - heldRef.current.firstSliceForTarget)
+          : 0;
 
-      // 1) Match using ordered discriminative algorithm with full sentence + cue prior
+      // 1) Match using ordered discriminative algorithm with exact spoken clause + full sentence + pace cue
       let node = matchContent(
         article,
         fullSentenceText,
         cue?.target,
         previousTarget,
+        sliceText,
+        { ratio: sliceRatio, heldSlices },
       );
       let targetKey = node?.dataset.pointerKey ?? null;
       let label: string | undefined = cue?.label;
 
-      // 2) Cue fallback if content matcher returned null
+      // 2) Cue fallback ONLY when content matcher returned null and it does not jump backwards past previousTarget
       if (!node && cue) {
         const cueNode = resolveTarget(article, cue.target);
         if (cueNode) {
-          node = cueNode;
-          targetKey = cue.target;
-          label = cue.label;
+          const prevNode = previousTarget ? resolveTarget(article, previousTarget) : null;
+          const isBackwardDom =
+            prevNode !== null &&
+            Boolean(prevNode.compareDocumentPosition(cueNode) & Node.DOCUMENT_POSITION_PRECEDING);
+          if (!isBackwardDom) {
+            node = cueNode;
+            targetKey = cue.target;
+            label = cue.label;
+          }
         }
       }
 
@@ -239,7 +270,18 @@ export function ScenePointer({
         return;
       }
 
-      heldRef.current = { scene: live.sceneIndex, sentence: fullSentenceIndex, target: targetKey };
+      const firstSliceForTarget =
+        sameSceneForward && heldRef.current && heldRef.current.target === targetKey
+          ? heldRef.current.firstSliceForTarget
+          : sentence;
+
+      heldRef.current = {
+        scene: live.sceneIndex,
+        sentence: fullSentenceIndex,
+        slice: sentence,
+        target: targetKey,
+        firstSliceForTarget,
+      };
 
       const stageBox = stage.getBoundingClientRect();
       const box = node.getBoundingClientRect();
@@ -248,19 +290,46 @@ export function ScenePointer({
         return;
       }
 
-      const x = box.left - stageBox.left;
-      const y = box.top - stageBox.top;
+      // If a full-width centered heading/subtitle is targeted, measure the actual
+      // text glyph bounding box so the dot sits beside the visible words rather
+      // than at the far left margin.
+      let effectiveLeft = box.left;
+      let effectiveTop = box.top;
+      let effectiveWidth = box.width;
+      let effectiveHeight = box.height;
+      if (
+        (targetKey === "title" || targetKey === "subtitle") &&
+        getComputedStyle(node).textAlign === "center" &&
+        node.firstChild
+      ) {
+        try {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const rangeBox = range.getBoundingClientRect();
+          if (rangeBox.width > 0 && rangeBox.height > 0) {
+            effectiveLeft = rangeBox.left;
+            effectiveTop = rangeBox.top;
+            effectiveWidth = rangeBox.width;
+            effectiveHeight = rangeBox.height;
+          }
+        } catch {
+          /* fallback to element box */
+        }
+      }
+
+      const x = effectiveLeft - stageBox.left;
+      const y = effectiveTop - stageBox.top;
 
       // Anchor calculation: locate the inner element (e.g. index badge "01", "02", "B1")
       const anchorNode = node.querySelector<HTMLElement>(
         ".scene-bullet-index, .scene-step-index, .scene-kicker, h3, h2, p",
       );
-      const anchorBox = anchorNode ? anchorNode.getBoundingClientRect() : box;
+      const anchorBox = anchorNode ? anchorNode.getBoundingClientRect() : null;
 
       let dotX = x - 14;
-      let dotY = y + box.height / 2 - 7;
+      let dotY = y + effectiveHeight / 2 - 7;
 
-      if (anchorNode && anchorBox.width > 0 && anchorBox.height > 0) {
+      if (anchorNode && anchorBox && anchorBox.width > 0 && anchorBox.height > 0) {
         dotY = anchorBox.top - stageBox.top + anchorBox.height / 2 - 7;
         const proposedDotX = anchorBox.left - stageBox.left - 16;
         dotX = proposedDotX < x - 16 ? x - 14 : proposedDotX;
@@ -272,10 +341,27 @@ export function ScenePointer({
       const clampedDotX = Math.max(4, dotX);
       const ringX = Math.max(2, x - 4);
       const ringY = Math.max(2, y - 4);
-      dot.style.transform = `translate(${clampedDotX}px, ${dotY}px)`;
-      ring.style.transform = `translate(${ringX}px, ${ringY}px)`;
-      ring.style.width = `${box.width + 8}px`;
-      ring.style.height = `${box.height + 8}px`;
+      const ringW = effectiveWidth + 8;
+      const ringH = effectiveHeight + 8;
+
+      // Only write transform/size when coordinates changed meaningfully (>=0.5px),
+      // avoiding restarting the 280ms CSS transform transition on subpixel GSAP ticks.
+      const prevPos = posRef.current;
+      const moved =
+        !prevPos ||
+        Math.abs(clampedDotX - prevPos.dotX) >= 0.5 ||
+        Math.abs(dotY - prevPos.dotY) >= 0.5 ||
+        Math.abs(ringX - prevPos.ringX) >= 0.5 ||
+        Math.abs(ringY - prevPos.ringY) >= 0.5 ||
+        Math.abs(ringW - prevPos.ringW) >= 0.5 ||
+        Math.abs(ringH - prevPos.ringH) >= 0.5;
+      if (moved) {
+        posRef.current = { dotX: clampedDotX, dotY, ringX, ringY, ringW, ringH };
+        dot.style.transform = `translate(${clampedDotX}px, ${dotY}px)`;
+        ring.style.transform = `translate(${ringX}px, ${ringY}px)`;
+        ring.style.width = `${ringW}px`;
+        ring.style.height = `${ringH}px`;
+      }
 
       const key = `${live.sceneIndex}:${fullSentenceIndex}:${targetKey}`;
       if (stateRef.current !== key) {
@@ -338,6 +424,8 @@ function matchContent(
   sentenceText: string,
   cueTarget?: string | null,
   previousTarget?: string | null,
+  sliceText?: string | null,
+  progress?: { ratio: number; heldSlices: number },
 ): HTMLElement | null {
   const nodes = new Map<string, HTMLElement>();
   const candidates: ContentCandidate[] = [];
@@ -384,7 +472,12 @@ function matchContent(
     push("image", imageNode, 2, imgDesc);
   }
 
-  const winner = scoreCandidates(candidates, sentenceText, { cueTarget, previousTarget });
+  const winner = scoreCandidates(candidates, sentenceText, {
+    cueTarget,
+    previousTarget,
+    sliceText,
+    progress,
+  });
   if (!winner) return null;
 
   const node = nodes.get(winner) ?? null;
