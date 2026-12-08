@@ -63,6 +63,7 @@ export interface GenerationDraft {
   updatedAt: string;
   error?: string;
   voice?: string;
+  language?: string;
   scenes?: unknown[];
 }
 

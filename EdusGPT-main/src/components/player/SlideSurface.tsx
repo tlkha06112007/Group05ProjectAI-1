@@ -3,6 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import {
   sceneKindLabel,
+  lessonUiLang,
   SLIDE_GRID,
   defaultSlideLayout,
   type Lesson,
@@ -34,7 +35,7 @@ import {
   createNarrationChannel,
   type NarrationChannel,
 } from "@/lib/karaoke";
-import { useCopy, useLang } from "@/i18n/provider";
+import { useLang } from "@/i18n/provider";
 
 const COPY = {
   en: {
@@ -94,6 +95,7 @@ export function SlideSurface({
   scene,
   index,
   lessonId,
+  language,
   theme,
   pattern,
   caption,
@@ -107,6 +109,8 @@ export function SlideSurface({
   index: number;
   /** Stable deck id — the picture seed, exactly as the saved lesson's. */
   lessonId: string;
+  /** Lesson output language ("vi", "en", etc.) so slide labels match the lesson. */
+  language?: string;
   /** Slide theme id; the classroom plays the default paper. */
   theme?: string | null;
   /** Background pattern id; absent means plain, like lessons saved before it. */
@@ -125,8 +129,9 @@ export function SlideSurface({
   pointerColor?: string;
   className?: string;
 }) {
-  const t = useCopy(COPY);
-  const lang = useLang();
+  const uiLang = useLang();
+  const slideLang = lessonUiLang(language, uiLang);
+  const t = COPY[slideLang];
   const stageRef = useRef<HTMLDivElement | null>(null);
   const KickerIcon = slideIcon(scene.icon);
   // The pointer needs a voice channel whether or not one was passed: a slide
@@ -373,6 +378,7 @@ export function SlideSurface({
             question={scene.quiz.question}
             questions={scene.quiz.questions}
             options={scene.quiz.options}
+            language={language}
           />
         </div>
       ) : scene.formula ? (
@@ -403,7 +409,7 @@ export function SlideSurface({
         {KickerIcon ? (
           <KickerIcon className="scene-kicker-icon" aria-hidden="true" />
         ) : null}
-        {sceneKindLabel(scene.kind, lang)}
+        {sceneKindLabel(scene.kind, slideLang)}
       </span>
       <h3 className="scene-title mt-[2.5%] text-balance font-bold tracking-tight">
         <InlineText text={scene.title} />

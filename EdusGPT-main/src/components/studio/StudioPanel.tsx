@@ -1594,6 +1594,7 @@ export function StudioPanel() {
           <PremierePlayer
             scenes={stream.progress.liveScenes}
             voice={voice}
+            language={stream.progress.language ?? language}
             running={busy}
             autostart={busy}
             done={stream.progress.done}

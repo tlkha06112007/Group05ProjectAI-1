@@ -137,6 +137,8 @@ export interface GenerationProgress {
   lessonId?: string | null;
   /** Chosen voice for this generation run. */
   voice?: string | null;
+  /** Target output language for this generation run (e.g. "vi", "en"). */
+  language?: string | null;
 }
 
 /** One finished scene, as far as the classroom needs to show it. */
@@ -262,6 +264,7 @@ export interface StreamEvent {
   model?: string;
   elapsedMs?: number;
   lessonId?: string;
+  language?: string;
 }
 
 const EMPTY: GenerationProgress = {
@@ -400,6 +403,7 @@ function reduceProgress(
 
   if (event.type === "done") {
     const doneSteps = steps.map((step) => ({ ...step, state: "done" as const }));
+    const lessonObj = (event.lesson as Lesson) ?? null;
     return {
       progress: {
         percent: 100,
@@ -407,11 +411,13 @@ function reduceProgress(
         outlineReady: true,
         steps: doneSteps,
         done: true,
-        lesson: (event.lesson as Lesson) ?? null,
+        lesson: lessonObj,
         error: null,
         log,
         liveScenes: current.liveScenes,
         lessonId: event.lessonId ?? current.lessonId ?? null,
+        voice: current.voice ?? null,
+        language: lessonObj?.language ?? event.language ?? current.language ?? null,
       },
       steps: doneSteps,
     };
@@ -428,6 +434,7 @@ function reduceProgress(
         steps: event.outline.scenes,
         log,
         lessonId: event.lessonId ?? current.lessonId ?? null,
+        language: event.language ?? current.language ?? null,
       },
       steps: event.outline.scenes,
     };
@@ -589,6 +596,7 @@ export function useGenerationStream() {
         progress: {
           ...EMPTY,
           voice: typeof body.voice === "string" ? body.voice : null,
+          language: typeof body.language === "string" ? body.language : null,
         },
         running: true,
         saveAttempted: false,

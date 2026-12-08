@@ -88,6 +88,8 @@ export interface StreamEvent {
    * route to the classroom session immediately — the scenes stream there.
    */
   lessonId?: string;
+  /** Resolved target output language for the lesson (e.g. "vi", "en"). */
+  language?: string;
   /**
    * Zero-based position of `scene` in the deck. Batches finish out of order
    * (each scene event is sent the moment its own call lands), so the client
@@ -587,7 +589,29 @@ function learningPlanRules(sceneCount: number, quizPlan?: QuizAllocationPlan): s
  * then the closing ones — because the response schema subset cannot nest
  * arrays, so position is the contract the splitter relies on.
  */
-const BANK_SYSTEM = `Bạn là giáo viên soạn câu hỏi tự kiểm tra cho một bài giảng đã viết xong.
+function quizLanguageRule(language: string): string {
+  const code = language.trim().toLowerCase();
+  if (code === "vi" || code.startsWith("vi-")) {
+    return [
+      "- Toàn bộ câu hỏi (question), các lựa chọn đáp án (options) và lời giải (explanation) PHẢI viết bằng tiếng Việt chuẩn.",
+      "- Chỉ được phép giữ nguyên thuật ngữ tiếng Anh chuyên ngành tin học (ví dụ: overflow, carry, register, signed, unsigned, bit).",
+      "- TUYỆT ĐỐI KHÔNG sử dụng bất kỳ ký tự tiếng Trung (汉字 / CJK) hay ngôn ngữ nào khác trong cả câu hỏi lẫn các đáp án A, B, C, D.",
+    ].join("\n   ");
+  }
+  if (code === "en" || code.startsWith("en-")) {
+    return [
+      "- Write ALL questions (question), answer choices (options A, B, C, D), and explanations (explanation) in 100% pure, natural English.",
+      "- NEVER mix in Vietnamese, Chinese (汉字 / CJK), or any other language anywhere in the question, options, or explanation.",
+    ].join("\n   ");
+  }
+  if (code === "zh-cn" || code === "zh" || code === "ja" || code === "ko") {
+    return `- Write ALL questions (question), answer choices (options), and explanations (explanation) strictly in "${language}". Do not mix in Vietnamese.`;
+  }
+  return `- Write ALL questions (question), answer choices (options), and explanations (explanation) strictly in "${language}". NEVER use Vietnamese or Chinese (汉字 / CJK) characters.`;
+}
+
+function bankSystem(language: string): string {
+  return `Bạn là giáo viên soạn câu hỏi tự kiểm tra cho một bài giảng đã viết xong.
 
 Bạn nhận được bối cảnh bài học và danh sách cảnh theo đúng thứ tự học. Câu hỏi phải bám đúng nội dung các cảnh — người học vừa học phần đó và sẽ tự trả lời ngay, không tra cứu gì thêm.
 
@@ -597,10 +621,8 @@ Bạn nhận được bối cảnh bài học và danh sách cảnh theo đúng 
 3. Giải thích ngắn (1-2 câu) vì sao đáp án đúng hoặc sai, giọng thân thiện như đang chữa bài.
 4. Câu hỏi kiểm tra HIỂU, không hỏi vẹt số liệu hay chi tiết vụn.
 5. Trả về MỘT danh sách phẳng: câu quiz chặng trước (mỗi chặng đúng số câu được yêu cầu, liền nhau), rồi đến câu tổng kết.
-6. QUY TẮC NGÔN NGỮ BẮT BUỘC:
-   - Toàn bộ câu hỏi (question), các lựa chọn đáp án (options) và lời giải (explanation) PHẢI viết bằng tiếng Việt chuẩn.
-   - Chỉ được phép giữ nguyên thuật ngữ tiếng Anh chuyên ngành tin học (ví dụ: overflow, carry, register, signed, unsigned, bit).
-   - TUYỆT ĐỐI KHÔNG sử dụng bất kỳ ký tự tiếng Trung (汉字 / CJK) hay ngôn ngữ nào khác trong cả câu hỏi lẫn các đáp án A, B, C, D.
+6. QUY TẮC NGÔN NGỮ BẮT BUỘC (Ngôn ngữ bài giảng: "${language}"):
+   ${quizLanguageRule(language)}
 7. CÔNG THỨC TOÁN, LÝ, HÓA, BIỂU THỨC: BẮT BUỘC định dạng chuẩn LaTeX và LUÔN bao quanh bằng ký hiệu $ (inline) hoặc $$ (display) trong cả câu hỏi, các phương án lựa chọn và phần giải thích.
    - Ví dụ chuẩn: "$f(x) = x^2$", "$f'(a)$", "$\\lim_{h \\to 0} \\frac{(a+h)^2 - a^2}{h}$", "$\\sqrt{x}$", "$e^{a}$", "$x = 3$", "$\\frac{1}{4}$".
    - Tuyệt đối KHÔNG viết công thức cẩu thả dạng "lim_{h→0} ( (a+h)^2 - a^2 ) / h" hay "x^2" trần trụi không có dấu $.
@@ -609,6 +631,7 @@ Bạn nhận được bối cảnh bài học và danh sách cảnh theo đúng 
 - 4-6 nhánh, mỗi nhánh là một phần chính của bài, theo thứ tự học.
 - Nhãn nhánh ngắn 2-5 từ; mỗi nhánh 2-4 gạch đầu dòng dưới 60 ký tự.
 - Cả sơ đồ phải kể được cả bài khi nhìn vào.`;
+}
 
 const bankSchema: Record<string, unknown> = {
   type: "object",
@@ -660,6 +683,7 @@ function bankPrompt(
   checkpointCount: number,
   finalTarget: number,
   checkpointSize: number = 3,
+  language: string = "vi",
 ): string {
   const compact = scenes.length > 20;
   const maxBullets = compact ? 2 : 3;
@@ -710,7 +734,7 @@ function bankPrompt(
     "",
     "# Yêu cầu cho lượt này",
     `${checkpointRules}- ${finalTarget} câu tiếp theo là quiz TỔNG KẾT, trải đều cả bài.`,
-    "- QUY TẮC NGÔN NGỮ BẮT BUỘC: Toàn bộ câu hỏi (question), các lựa chọn đáp án (options) và lời giải (explanation) PHẢI viết bằng tiếng Việt chuẩn. Chỉ giữ nguyên thuật ngữ tiếng Anh chuyên ngành tin học (ví dụ: overflow, carry, register, signed, unsigned, bit). TUYỆT ĐỐI KHÔNG sử dụng bất kỳ ký tự tiếng Trung (汉字 / CJK) hay ngôn ngữ nào khác trong cả câu hỏi lẫn các đáp án A, B, C, D.",
+    `- QUY TẮC NGÔN NGỮ BẮT BUỘC (Ngôn ngữ: "${language}"):\n   ${quizLanguageRule(language)}`,
     "- Sơ đồ: 4-6 nhánh phủ cả bài theo thứ tự học, nhãn 2-5 từ, mỗi nhánh 2-4 gạch đầu dòng ngắn.",
   ].join("\n");
 }
@@ -793,12 +817,8 @@ mà không có slide trước thì vẫn hiểu trọn vẹn.
   + Không markdown, không LaTeX, không đọc ký hiệu vụn. TUYỆT ĐỐI không lặp lại cụm từ.
   + Nếu "duration" dài hơn 12 giây, giảng giải kỹ càng, chi tiết — đừng nói vắn tắt cho xong.
 - Nếu loại cảnh là "quiz": BẮT BUỘC trả "quiz" gồm câu hỏi kiểm tra độ hiểu sâu + đúng 4 phương án,
-  mỗi phương án có isCorrect và explanation chi tiết.
-  QUY TẮC NGÔN NGỮ BẮT BUỘC CHO QUIZ:
-  + Toàn bộ câu hỏi (question), các lựa chọn đáp án (options) và lời giải (explanation) PHẢI viết bằng tiếng Việt chuẩn.
-  + Chỉ được phép giữ nguyên thuật ngữ tiếng Anh chuyên ngành tin học (ví dụ: overflow, carry, register, signed, unsigned, bit).
-  + TUYỆT ĐỐI KHÔNG sử dụng bất kỳ ký tự tiếng Trung (汉字 / CJK) hay ngôn ngữ nào khác trong cả câu hỏi lẫn các đáp án A, B, C, D.
-  + Mọi công thức toán/lý/hóa trong câu hỏi, đáp án và giải thích phải định dạng chuẩn LaTeX kẹp trong $...$ (ví dụ: "$f'(x)=2x$", "$\\frac{a}{b}$", "$\\lim_{h \\to 0}$").
+  mỗi phương án có isCorrect và explanation chi tiết bằng đúng ngôn ngữ bài giảng đã yêu cầu.
+  Mọi công thức toán/lý/hóa trong câu hỏi, đáp án và giải thích phải định dạng chuẩn LaTeX kẹp trong $...$ (ví dụ: "$f'(x)=2x$", "$\\frac{a}{b}$", "$\\lim_{h \\to 0}$").
 - Nếu loại cảnh là "simulation3d": BẮT BUỘC trả "simulation3d" với "type" hợp lệ.
 
 # Cách dùng hình thức trình bày
@@ -966,8 +986,16 @@ function pictureFromTitle(title: string): string {
 }
 
 /** The system prompt for one scene, with the picture mode folded in. */
-function sceneSystem(withImages: boolean, kind?: string, isMathGraph = false): string {
+function sceneSystem(
+  withImages: boolean,
+  kind?: string,
+  isMathGraph = false,
+  language = "vi",
+): string {
   let prompt = SCENE_SYSTEM + REFERENCE_RULES;
+  if (kind === "quiz") {
+    prompt += `\n\n# QUY TẮC NGÔN NGỮ BẮT BUỘC CHO QUIZ (Ngôn ngữ: "${language}")\n   ${quizLanguageRule(language)}`;
+  }
   if (kind === "example") prompt += SOLUTION_RULES;
   if (isMathGraph) prompt += GRAPH_RULES;
   prompt += POINTER_RULES;
@@ -1010,7 +1038,9 @@ interface Outline {
 function ensureClosingScenes(
   scenes: Array<Record<string, unknown>>,
   duration: number,
+  language = "vi",
 ): void {
+  const isVi = language.trim().toLowerCase() === "vi" || language.trim().toLowerCase().startsWith("vi-");
   const has = (kind: string) => scenes.some((scene) => scene.kind === kind);
 
   // A quiz scene that lost its body in generation is invisible to the player
@@ -1020,70 +1050,135 @@ function ensureClosingScenes(
   );
 
   if (!hasQuiz) {
-    scenes.push({
-      kind: "quiz",
-      accent: "gold",
-      title: "Kiểm tra lại xem bạn đã hiểu chưa",
-      subtitle: "Chọn đáp án đúng về nội dung vừa học.",
-      bullets: [
-        "Đọc lại tóm tắt ở slide trước nếu chưa nhớ.",
-        "Chọn một đáp án, bạn sẽ được giải thích ngay.",
-      ],
-      narration:
-        "Mình cùng kiểm tra lại xem bạn đã nắm được chưa. " +
-        "Đọc câu hỏi và chọn đáp án mình nghĩ là đúng. Chọn sai cũng không sao, mình sẽ giải thích lại ngay tại đây, " +
-        "và đó là cách nhanh nhất để biết mình cần xem lại phần nào.",
-      duration,
-      quiz: {
-        question: "Bạn đã nắm được nội dung chính của bài học này chưa?",
-        options: [
-          {
-            text: "Rồi, mình hiểu và tự giải thích lại được cho bạn nghe",
-            isCorrect: true,
-            explanation: "Đó là đúng. Tự kể lại bằng lời mình mới thật sự nắm.",
+    scenes.push(
+      isVi
+        ? {
+            kind: "quiz",
+            accent: "gold",
+            title: "Kiểm tra lại xem bạn đã hiểu chưa",
+            subtitle: "Chọn đáp án đúng về nội dung vừa học.",
+            bullets: [
+              "Đọc lại tóm tắt ở slide trước nếu chưa nhớ.",
+              "Chọn một đáp án, bạn sẽ được giải thích ngay.",
+            ],
+            narration:
+              "Mình cùng kiểm tra lại xem bạn đã nắm được chưa. " +
+              "Đọc câu hỏi và chọn đáp án mình nghĩ là đúng. Chọn sai cũng không sao, mình sẽ giải thích lại ngay tại đây, " +
+              "và đó là cách nhanh nhất để biết mình cần xem lại phần nào.",
+            duration,
+            quiz: {
+              question: "Bạn đã nắm được nội dung chính của bài học này chưa?",
+              options: [
+                {
+                  text: "Rồi, mình hiểu và tự giải thích lại được cho bạn nghe",
+                  isCorrect: true,
+                  explanation: "Đó là đúng. Tự kể lại bằng lời mình mới thật sự nắm.",
+                },
+                {
+                  text: "Mình hiểu phần đầu, phần sau hơi mơ hồ",
+                  isCorrect: false,
+                  explanation:
+                    "Không sao. Xem lại phần cuối, đó là phần hay quên nhất.",
+                },
+                {
+                  text: "Chưa, mình thấy hơi nhiều thông tin",
+                  isCorrect: false,
+                  explanation:
+                    "Bài dài là chủ ý. Xem lại dàn ý theo thứ tự, từng phần một sẽ dễ hơn.",
+                },
+                {
+                  text: "Chưa, mình muốn xem ví dụ thực tế thêm",
+                  isCorrect: false,
+                  explanation:
+                    "Phần ví dụ gần cuối bài. Đọc nó sẽ giúp bạn thấy bài học dùng được thế nào.",
+                },
+              ],
+            },
+          }
+        : {
+            kind: "quiz",
+            accent: "gold",
+            title: "Quick Check: Review What You Learned",
+            subtitle: "Choose the best answer based on the lesson.",
+            bullets: [
+              "Revisit the summary on the previous slide if needed.",
+              "Select an option to see an immediate explanation.",
+            ],
+            narration:
+              "Let us take a moment to check your understanding of the lesson. " +
+              "Read the question and pick the option you think is right. Even if you miss it, " +
+              "you will get an immediate explanation so you know exactly what to review.",
+            duration,
+            quiz: {
+              question: "How well can you explain the main takeaway of this lesson?",
+              options: [
+                {
+                  text: "I understand the core concepts and can explain them in my own words",
+                  isCorrect: true,
+                  explanation: "Correct! Being able to teach or restate the idea in your own words shows true understanding.",
+                },
+                {
+                  text: "I followed the introduction, but the later sections are still unclear",
+                  isCorrect: false,
+                  explanation:
+                    "That is okay. Review the later slides in the deck where the main examples are worked through.",
+                },
+                {
+                  text: "There was a lot of information and I need a quick recap",
+                  isCorrect: false,
+                  explanation:
+                    "Try reviewing the summary mind map slide to see how each section connects.",
+                },
+                {
+                  text: "I would like to walk through another practical example",
+                  isCorrect: false,
+                  explanation:
+                    "Revisit the worked example slides near the middle of the lesson to reinforce the steps.",
+                },
+              ],
+            },
           },
-          {
-            text: "Mình hiểu phần đầu, phần sau hơi mơ hồ",
-            isCorrect: false,
-            explanation:
-              "Không sao. Xem lại phần cuối, đó là phần hay quên nhất.",
-          },
-          {
-            text: "Chưa, mình thấy hơi nhiều thông tin",
-            isCorrect: false,
-            explanation:
-              "Bài dài là chủ ý. Xem lại dàn ý theo thứ tự, từng phần một sẽ dễ hơn.",
-          },
-          {
-            text: "Chưa, mình muốn xem ví dụ thực tế thêm",
-            isCorrect: false,
-            explanation:
-              "Phần ví dụ gần cuối bài. Đọc nó sẽ giúp bạn thấy bài học dùng được thế nào.",
-          },
-        ],
-      },
-    });
+    );
   }
 
   if (!has("summary")) {
-    scenes.push({
-      kind: "summary",
-      accent: "brand",
-      title: "Tóm tắt và bước tiếp theo",
-      subtitle: "Điều cần nhớ và điều nên học tiếp.",
-      bullets: [
-        "Ghi lại 3 ý chính bạn nhớ được nhất từ bài hôm nay.",
-        "Làm lại phần bài tập vừa rồi không cần nhìn tài liệu.",
-        "Học tiếp phần kế tiếp để mở rộng bài này.",
-      ],
-      narration:
-        "Vậy là chúng ta đã đi hết bài hôm nay. " +
-        "Điều quan trọng nhất bạn cần mang về là ba ý vừa nêu trên slide này. " +
-        "Mình khuyên bạn thử làm lại phần bài tập mà không nhìn tài liệu, " +
-        "vì đó là cách nhanh nhất để biết phần nào còn hổng. " +
-        "Ở bài tiếp theo chúng ta sẽ đi sâu vào phần còn lại, xem lại phần này trước khi sang bài mới.",
-      duration,
-    });
+    scenes.push(
+      isVi
+        ? {
+            kind: "summary",
+            accent: "brand",
+            title: "Tóm tắt và bước tiếp theo",
+            subtitle: "Điều cần nhớ và điều nên học tiếp.",
+            bullets: [
+              "Ghi lại 3 ý chính bạn nhớ được nhất từ bài hôm nay.",
+              "Làm lại phần bài tập vừa rồi không cần nhìn tài liệu.",
+              "Học tiếp phần kế tiếp để mở rộng bài này.",
+            ],
+            narration:
+              "Vậy là chúng ta đã đi hết bài hôm nay. " +
+              "Điều quan trọng nhất bạn cần mang về là ba ý vừa nêu trên slide này. " +
+              "Mình khuyên bạn thử làm lại phần bài tập mà không nhìn tài liệu, " +
+              "vì đó là cách nhanh nhất để biết phần nào còn hổng. " +
+              "Ở bài tiếp theo chúng ta sẽ đi sâu vào phần còn lại, xem lại phần này trước khi sang bài mới.",
+            duration,
+          }
+        : {
+            kind: "summary",
+            accent: "brand",
+            title: "Summary and Next Steps",
+            subtitle: "Key takeaways and what to practice next.",
+            bullets: [
+              "Write down the three core ideas you remember from this lesson.",
+              "Try solving the practice questions again without looking at your notes.",
+              "Move on to the next lesson once these foundations feel solid.",
+            ],
+            narration:
+              "That brings us to the end of today's lesson. " +
+              "The most important thing to take away is the three core points shown on this slide. " +
+              "Try reworking the practice questions from memory to spot anything that still feels shaky before moving forward.",
+            duration,
+          },
+    );
   }
 
   // The recap is the last thing a student sees, and the model does not reliably
@@ -1515,6 +1610,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
           model: outlineResult.model,
           elapsedMs: Date.now() - outlineStart,
           lessonId,
+          language,
           // Hand the outline over now so the browser can show it within seconds.
           outline: {
             title: outline.title ?? topic,
@@ -1552,6 +1648,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
             updatedAt: new Date().toISOString(),
             scenes: scenes.filter((scene) => scene != null),
             voice: chosenVoice,
+            language,
             error,
           }).catch(() => {
             // A draft is a courtesy, not the lesson: never fail the run over it.
@@ -1634,8 +1731,8 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
             /(đồ thị|hàm số|tiệm cận|\bcurve\b|\bgraph\b)/i.test(`${plannedScene.goal ?? ""} ${sceneTitle}`);
 
           const system = compact
-            ? sceneSystem(useImages, kind, isMathGraph)
-            : sceneSystem(useImages, kind, isMathGraph) + style.rules + iconRules(iconNames);
+            ? sceneSystem(useImages, kind, isMathGraph, language)
+            : sceneSystem(useImages, kind, isMathGraph, language) + style.rules + iconRules(iconNames);
 
           const sceneRequest = {
             model: modelOverride,
@@ -1898,6 +1995,29 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         // instead of waiting for the whole deck. The position still travels
         // with the event so the client never depends on arrival order.
         const reportScene = (index: number, result: Record<string, unknown>) => {
+          if (result.kind === "quiz" && result.quiz && typeof result.quiz === "object") {
+            const quizObj = result.quiz as {
+              question?: string;
+              options?: QuizOption[];
+              questions?: QuizQuestion[];
+            };
+            if (typeof quizObj.question === "string") {
+              quizObj.question = cleanQuizQuestion(quizObj.question, undefined, language);
+            }
+            if (Array.isArray(quizObj.options)) {
+              quizObj.options = quizObj.options.map((opt, optIdx) => {
+                const cleanText = cleanQuizOptionText(opt.text, optIdx, language);
+                return {
+                  ...opt,
+                  text: cleanText,
+                  explanation: cleanQuizExplanation(opt.explanation, opt.isCorrect, cleanText, language),
+                };
+              });
+            }
+            if (Array.isArray(quizObj.questions)) {
+              quizObj.questions = sanitizeQuizQuestions(quizObj.questions, language);
+            }
+          }
           scenes[index] = result;
           draftDone += 1;
           const stats = sceneStats.get(index);
@@ -1963,7 +2083,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         // The close scene rides past the cap: reserve room for quiz, recap and
         // summary so a full deck never loses its tail to the coerce slice.
         if (scenes.length > MAX_LESSON_SCENES - 3) scenes.length = MAX_LESSON_SCENES - 3;
-        ensureClosingScenes(scenes, perScene(planned.length));
+        ensureClosingScenes(scenes, perScene(planned.length), language);
 
         // ---------- stage 3: the practice banks and the recap diagram ----------
         // One extra call turns the finished deck into exercises: every question
@@ -1994,8 +2114,8 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
               branches: MindmapBranch[];
             }>(creds, {
               model: modelOverride,
-              system: BANK_SYSTEM,
-              prompt: bankPrompt(shortContext, scenes, checkpointCount, finalTarget, checkpointSize),
+              system: bankSystem(language),
+              prompt: bankPrompt(shortContext, scenes, checkpointCount, finalTarget, checkpointSize, language),
               schema: bankSchema,
               temperature: 0.5,
               maxOutputTokens: Math.min(16_384, 2048 + questionTotal * 220),
@@ -2025,8 +2145,8 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
                   branches: MindmapBranch[];
                 }>(creds, {
                   model: modelOverride,
-                  system: BANK_SYSTEM,
-                  prompt: bankPrompt(shortContext, scenes, checkpointCount, fallbackFinal, fallbackCheckpointSize),
+                  system: bankSystem(language),
+                  prompt: bankPrompt(shortContext, scenes, checkpointCount, fallbackFinal, fallbackCheckpointSize, language),
                   schema: bankSchema,
                   temperature: 0.5,
                   maxOutputTokens: Math.min(8_192, 1800 + fallbackTotal * 220),
@@ -2071,20 +2191,20 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
               questions?: QuizQuestion[];
             };
             if (typeof quizObj.question === "string") {
-              quizObj.question = cleanQuizQuestion(quizObj.question);
+              quizObj.question = cleanQuizQuestion(quizObj.question, undefined, language);
             }
             if (Array.isArray(quizObj.options)) {
               quizObj.options = quizObj.options.map((opt, optIdx) => {
-                const cleanText = cleanQuizOptionText(opt.text, optIdx);
+                const cleanText = cleanQuizOptionText(opt.text, optIdx, language);
                 return {
                   ...opt,
                   text: cleanText,
-                  explanation: cleanQuizExplanation(opt.explanation, opt.isCorrect, cleanText),
+                  explanation: cleanQuizExplanation(opt.explanation, opt.isCorrect, cleanText, language),
                 };
               });
             }
             if (Array.isArray(quizObj.questions)) {
-              quizObj.questions = sanitizeQuizQuestions(quizObj.questions);
+              quizObj.questions = sanitizeQuizQuestions(quizObj.questions, language);
             }
           }
         }
@@ -2110,7 +2230,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
                 q.options.length >= 2 &&
                 q.options.some((opt) => Boolean(opt?.isCorrect)),
             )
-            .map((q, idx) => sanitizeQuizQuestion(q, idx + 1));
+            .map((q, idx) => sanitizeQuizQuestion(q, idx + 1, language));
           // The model put every correct answer first in a real run (18/18) —
           // a bank anyone beats by always pressing A. Rotate before the split;
           // the rotation index follows the flat list's order.

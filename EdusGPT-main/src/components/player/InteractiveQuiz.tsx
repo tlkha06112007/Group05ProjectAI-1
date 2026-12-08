@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { CircleCheck, CircleX, CircleHelp, ArrowRight } from "lucide-react";
-import type { QuizOption, QuizQuestion } from "@/lib/lesson/types";
+import { lessonUiLang, type QuizOption, type QuizQuestion } from "@/lib/lesson/types";
 import {
   cleanQuizExplanation,
   quizPraiseTier,
@@ -11,13 +11,15 @@ import {
   sanitizeQuizQuestion,
 } from "@/lib/lesson/quiz";
 import { InlineText } from "./InlineText";
-import { useCopy } from "@/i18n/provider";
+import { useLang } from "@/i18n/provider";
 
 interface InteractiveQuizProps {
   /** The slide this quiz belongs to, so the stage can open its own gate. */
   sceneId: string;
   question: string;
   options: QuizOption[];
+  /** Lesson output language ("vi", "en", etc.) so quiz chrome matches the generated lesson. */
+  language?: string;
   /**
    * The question bank, when the slide carries several questions. Absent (or a
    * single entry) means the classic one-question slide, which renders exactly
@@ -93,12 +95,13 @@ const COPY = {
  * holds the deck until the student has actually finished thinking — a mid-bank
  * pause would let the room "answer" one question and sail past the rest.
  */
-export function InteractiveQuiz({ sceneId, question, options, questions, autoNextPending, onAnswer }: InteractiveQuizProps) {
-  const t = useCopy(COPY);
+export function InteractiveQuiz({ sceneId, question, options, language, questions, autoNextPending, onAnswer }: InteractiveQuizProps) {
+  const uiLang = useLang();
+  const t = COPY[lessonUiLang(language, uiLang)];
   const rawBank = quizQuestionsOf({ question, options, questions });
   const bank = useMemo(
-    () => rawBank.map((q, idx) => sanitizeQuizQuestion(q, idx + 1)),
-    [rawBank],
+    () => rawBank.map((q, idx) => sanitizeQuizQuestion(q, idx + 1, language)),
+    [rawBank, language],
   );
   const [qIndex, setQIndex] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
@@ -130,7 +133,7 @@ export function InteractiveQuiz({ sceneId, question, options, questions, autoNex
     // The explanation shown is the right answer's, whichever option was picked:
     // a wrong choice is answered by being told why, not by repeating itself.
     const rawExplanation = correctOption?.explanation;
-    const explanation = cleanQuizExplanation(rawExplanation, isCorrect, correctOption?.text);
+    const explanation = cleanQuizExplanation(rawExplanation, isCorrect, correctOption?.text, language);
     const seconds = quizReadSeconds(explanation);
     setReadSeconds(seconds);
     // The wait travels with the answer so the stage times the same number the
@@ -228,6 +231,7 @@ export function InteractiveQuiz({ sceneId, question, options, questions, autoNex
               rawExp,
               currentOption?.isCorrect,
               correctOption.text,
+              language,
             );
             return exp ? <InlineText text={exp} /> : null;
           })()}

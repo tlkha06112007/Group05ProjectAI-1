@@ -134,6 +134,7 @@ interface DraftInfo {
   updatedAt: string;
   error?: string;
   voice?: string;
+  language?: string;
   /** Finished scene bodies in deck order — the server ships them now. */
   scenes?: unknown[];
 }
@@ -342,6 +343,8 @@ export default function ClassroomClient({
         : [];
 
   const activeError = (mine ? progress.error : progress.error || draft?.error) ?? null;
+  const lessonLanguage =
+    (mine ? progress.lesson?.language ?? progress.language : finished?.language ?? draft?.language) ?? undefined;
 
   // The draft path has no progress channel of its own: its counters feed the
   // bar so the room reads "2/13" instead of a flat zero while slides play.
@@ -598,7 +601,7 @@ export default function ClassroomClient({
 
                     {/* 16:9 Thumbnail preview: actual slide miniature */}
                     <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-ink-800 bg-ink-950">
-                      <SlideMiniature lessonId={sessionId ?? ""} scene={scene} />
+                      <SlideMiniature lessonId={sessionId ?? ""} scene={scene} language={lessonLanguage} />
                     </div>
                   </div>
                 );
@@ -703,6 +706,7 @@ export default function ClassroomClient({
             <PremierePlayer
               scenes={scenes}
               voice={voice}
+              language={lessonLanguage}
               running={mine ? running : !draftGoneRef.current && !draft?.error}
               autostart={mine ? running : !!draft && !draftGoneRef.current}
               done={progress.done}
@@ -735,9 +739,11 @@ export default function ClassroomClient({
 function SlideMiniature({
   lessonId,
   scene,
+  language,
 }: {
   lessonId: string;
   scene: LiveScene;
+  language?: string;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.24);
@@ -798,6 +804,7 @@ function SlideMiniature({
           scene={slideScene}
           index={scene.index}
           lessonId={lessonId}
+          language={language}
         />
       </div>
     </div>

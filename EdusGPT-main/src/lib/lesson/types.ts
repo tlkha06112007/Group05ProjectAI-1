@@ -567,6 +567,20 @@ export function sceneKindLabel(kind: SceneKind, lang: "en" | "vi" = "vi"): strin
   return (lang === "en" ? SCENE_KIND_LABEL_EN : SCENE_KIND_LABEL_VI)[kind] || kind;
 }
 
+/**
+ * Resolves the UI dictionary language ("en" | "vi") for a slide/quiz from the
+ * lesson's target `language` tag (e.g. "en", "vi", "fr"), falling back to the
+ * interface language only when the lesson has no `language` set.
+ */
+export function lessonUiLang(
+  lessonLanguage?: string | null,
+  fallback: "en" | "vi" = "en",
+): "en" | "vi" {
+  const normalized = (lessonLanguage ?? "").trim().toLowerCase();
+  if (!normalized || normalized === "auto") return fallback;
+  return normalized === "vi" || normalized.startsWith("vi-") ? "vi" : "en";
+}
+
 export function lessonDuration(lesson: Lesson): number {
   if (lesson.scenes.length === 0) return 0;
   const last = lesson.scenes.reduce(

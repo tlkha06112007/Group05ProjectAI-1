@@ -424,12 +424,12 @@ type ExportMindmap = NonNullable<Lesson["scenes"][number]["mindmap"]>;
  * click — so the correct option is marked and the explanation printed under
  * its question. Both shapes render: the single-question classic and the bank.
  */
-function quizMarkup(quiz: ExportQuiz): string {
+function quizMarkup(quiz: ExportQuiz, language?: string): string {
   const rawBank: { question: string; options: ExportQuiz["options"] }[] =
     quiz.questions && quiz.questions.length > 0
       ? quiz.questions
       : [{ question: quiz.question, options: quiz.options }];
-  const bank = rawBank.map((q, idx) => sanitizeQuizQuestion(q, idx + 1));
+  const bank = rawBank.map((q, idx) => sanitizeQuizQuestion(q, idx + 1, language));
   return (
     `<div class="quiz">` +
     bank
@@ -447,6 +447,7 @@ function quizMarkup(quiz: ExportQuiz): string {
           correctOption?.explanation,
           true,
           correctOption?.text,
+          language,
         );
         return (
           `<section class="quiz-q">` +
@@ -522,7 +523,7 @@ function sceneMarkup(
         `</header>`,
         bullets ? `<ul class="body">${bullets}</ul>` : "",
         steps ? `<ol class="body">${steps}</ol>` : "",
-        scene.quiz ? quizMarkup(scene.quiz) : "",
+        scene.quiz ? quizMarkup(scene.quiz, lesson.language) : "",
         scene.mindmap ? mindmapMarkup(scene.mindmap) : "",
         scene.formula ? formulaMarkup(scene.formula) : "",
         figureMarkup(lesson, scene),

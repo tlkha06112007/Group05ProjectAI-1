@@ -95,6 +95,7 @@ type Phase =
 export function PremierePlayer({
   scenes,
   voice,
+  language,
   running,
   autostart = false,
   done,
@@ -106,6 +107,8 @@ export function PremierePlayer({
 }: {
   scenes: LiveScene[];
   voice: string;
+  /** Lesson output language ("vi", "en", etc.) so slide labels match the lesson. */
+  language?: string | null;
   /** The stream is still writing scenes. */
   running: boolean;
   /**
@@ -681,6 +684,7 @@ export function PremierePlayer({
               scene={currentSlide}
               index={current.index}
               lessonId={lessonId}
+              language={language ?? undefined}
               channel={channelRef.current}
               playing={phase.name === "playing"}
               caption={

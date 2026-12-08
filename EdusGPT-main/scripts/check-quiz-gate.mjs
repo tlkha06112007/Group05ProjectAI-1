@@ -21,6 +21,7 @@ import {
   CJK_CHAR_REGEX,
 } from "../src/lib/lesson/quiz.ts";
 import { mindmapFreshFrom, mindmapSnapshot } from "../src/lib/lesson/mindmap.ts";
+import { lessonUiLang, sceneKindLabel } from "../src/lib/lesson/types.ts";
 import { coerceLesson } from "../src/lib/lesson/validate.ts";
 
 let failures = 0;
@@ -513,6 +514,50 @@ check("sanitizeQuizQuestion purges all CJK from explanations", sanitizedFullQ.op
 check("sanitizeQuizQuestion preserves English technical terms in question, options, explanations",
   sanitizedFullQ.question.includes("CPU") && sanitizedFullQ.question.includes("register") && sanitizedFullQ.question.includes("carry bit") &&
   sanitizedFullQ.options[0].text.includes("overflow") && sanitizedFullQ.options[0].explanation.includes("register overflow")
+);
+
+// --- Lesson-level language alignment (pure English vs pure Vietnamese) ---
+check("lessonUiLang resolves English lesson to 'en' even when UI fallback is 'vi'", lessonUiLang("en", "vi") === "en");
+check("lessonUiLang resolves Vietnamese lesson to 'vi' even when UI fallback is 'en'", lessonUiLang("vi", "en") === "vi");
+check("lessonUiLang falls back to UI lang when lesson language is absent", lessonUiLang(undefined, "vi") === "vi" && lessonUiLang("", "en") === "en");
+check("sceneKindLabel('quiz', 'en') is pure English", sceneKindLabel("quiz", "en") === "Interactive Quiz");
+check("sceneKindLabel('quiz', 'vi') is pure Vietnamese", sceneKindLabel("quiz", "vi") === "Trắc nghiệm tương tác");
+
+const enExpFallback = cleanQuizExplanation(undefined, true, "To map player actions to game commands", "en");
+check("English explanation fallback is pure English (no Vietnamese)",
+  enExpFallback.startsWith("Correct!") && !enExpFallback.includes("Chính xác"),
+  enExpFallback,
+);
+const enCjkExp = cleanQuizExplanation("正确。因为 input mapping translates player actions.", true, "Map input", "en");
+check("English CJK cleanup produces English without CJK or Vietnamese",
+  !CJK_CHAR_REGEX.test(enCjkExp) && enCjkExp.startsWith("Correct.") && !enCjkExp.includes("Chính xác"),
+  enCjkExp,
+);
+const enCoerced = coerceLesson({
+  title: "Game Basics",
+  language: "en",
+  scenes: [
+    {
+      id: "q1",
+      kind: "quiz",
+      title: "Quick Check",
+      duration: 15,
+      quiz: {
+        question: "What is input handling?",
+        options: [
+          { text: "Option A: Maps player actions", isCorrect: true },
+          { text: "Option B: Draws sprites", isCorrect: false },
+        ],
+      },
+    },
+  ],
+});
+check("coerceLesson on English quiz keeps pure English question and options",
+  enCoerced?.scenes[0]?.quiz?.question === "What is input handling?" &&
+  enCoerced?.scenes[0]?.quiz?.options[0]?.text === "Maps player actions",
+);
+check("coerceLesson on English quiz with missing explanation leaves explanation undefined or English (never Vietnamese)",
+  !(enCoerced?.scenes[0]?.quiz?.options[0]?.explanation ?? "").includes("Chính xác"),
 );
 
 console.log(failures === 0 ? "\nAll quiz gate checks passed." : `\n${failures} check(s) FAILED.`);

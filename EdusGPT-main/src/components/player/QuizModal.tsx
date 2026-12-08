@@ -28,7 +28,7 @@ interface FlatQuizItem {
   }>;
 }
 
-function extractAllQuizzes(scenes: LessonScene[]): FlatQuizItem[] {
+function extractAllQuizzes(scenes: LessonScene[], language?: string): FlatQuizItem[] {
   const items: FlatQuizItem[] = [];
   let count = 1;
   for (let sIdx = 0; sIdx < scenes.length; sIdx += 1) {
@@ -36,7 +36,7 @@ function extractAllQuizzes(scenes: LessonScene[]): FlatQuizItem[] {
     if (s.kind === "quiz" && s.quiz) {
       if (Array.isArray(s.quiz.questions) && s.quiz.questions.length > 0) {
         s.quiz.questions.forEach((q, qIdx) => {
-          const sanitized = sanitizeQuizQuestion(q, count);
+          const sanitized = sanitizeQuizQuestion(q, count, language);
           items.push({
             id: `quiz-${s.id}-${qIdx}`,
             sceneTitle: s.title,
@@ -52,6 +52,7 @@ function extractAllQuizzes(scenes: LessonScene[]): FlatQuizItem[] {
             options: s.quiz.options || [],
           },
           count,
+          language,
         );
         items.push({
           id: `quiz-${s.id}`,
@@ -115,7 +116,10 @@ interface QuizModalProps {
 
 export function QuizModal({ open, lesson, onClose }: QuizModalProps) {
   const t = useCopy(COPY);
-  const allQuestions = useMemo(() => extractAllQuizzes(lesson.scenes), [lesson.scenes]);
+  const allQuestions = useMemo(
+    () => extractAllQuizzes(lesson.scenes, lesson.language),
+    [lesson.scenes, lesson.language],
+  );
   const [questions, setQuestions] = useState<FlatQuizItem[]>(allQuestions);
   const [qIndex, setQIndex] = useState(0);
   const [selectedOptId, setSelectedOptId] = useState<string | null>(null);
@@ -398,6 +402,7 @@ export function QuizModal({ open, lesson, onClose }: QuizModalProps) {
                           correctOpt.explanation,
                           chosenOpt?.isCorrect,
                           correctOpt.text,
+                          lesson.language,
                         )}
                       />
                     </p>
