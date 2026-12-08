@@ -320,13 +320,27 @@ export function VoiceSettings() {
             subtitle={engine === "local" ? t.localNote : t.cloudNote}
             icon={engine === "local" ? <IconCpu className="h-4 w-4" /> : <IconCloud className="h-4 w-4" />}
             badge={
-              <span className={`chip text-[11px] ${local?.ready ? "text-brand-200" : "text-gold-300"}`}>
-                {engine === "local" ? (local?.ready ? t.localReady : t.localNotReady) : "API"}
+              <span
+                className={`chip text-[11px] ${
+                  engine === "cloud" || local?.ready ? "text-brand-200" : "text-gold-300"
+                }`}
+              >
+                {engine === "local" ? (local?.ready ? t.localReady : t.localNotReady) : "Edge"}
               </span>
             }
             defaultOpen={true}
           >
             <div className="grid gap-2 sm:grid-cols-2">
+              <EngineCard
+                active={engine === "cloud"}
+                icon={<IconCloud className="h-4 w-4" />}
+                title={t.cloudTitle}
+                note={t.cloudNote}
+                badge={null}
+                badgeTone="good"
+                disabled={busy !== null}
+                onSelect={() => void choose("cloud")}
+              />
               <EngineCard
                 active={engine === "local"}
                 icon={<IconCpu className="h-4 w-4" />}
@@ -336,16 +350,6 @@ export function VoiceSettings() {
                 badgeTone={local?.ready ? "good" : "warn"}
                 disabled={busy !== null}
                 onSelect={() => void choose("local")}
-              />
-              <EngineCard
-                active={engine === "cloud"}
-                icon={<IconCloud className="h-4 w-4" />}
-                title={t.cloudTitle}
-                note={t.cloudNote}
-                badge={null}
-                badgeTone="warn"
-                disabled={busy !== null}
-                onSelect={() => void choose("cloud")}
               />
             </div>
 

@@ -47,14 +47,19 @@ import {
   DEFAULT_SUBJECT_TAGS,
   getTagIconComponent,
   getTagColorConfig,
+  loadDismissedTagKeys,
   loadSavedSubjectTags,
+  mergeCourseTagsIntoSubjectTags,
+  saveDismissedTagKeys,
   saveSubjectTags,
   type SubjectTag,
 } from "@/lib/library/subject-tags";
 import { getActiveLessonId } from "@/lib/lesson/storage";
+import { normalizeCourseTags, normalizeVietnameseSearch, type TagFilterSpec } from "@/lib/format";
 import { getStudentProfile } from "@/lib/student/profile";
 import { resolveSlideTheme } from "@/lib/lesson/themes";
 import { sceneKindLabel } from "@/lib/lesson/types";
+import { InlineText } from "@/components/player/InlineText";
 
 /**
  * The screen's own sentences, in both languages.
@@ -105,6 +110,7 @@ const COPY = {
     metricStreak: "Learning Streak",
     metricLessonsUnit: "lessons",
     metricMinutesUnit: "mins",
+    metricDayUnit: "day",
     metricDaysUnit: "days",
     continueLearning: "Continue recent lesson",
     continueProgress: "Lesson progress",
@@ -182,6 +188,7 @@ const COPY = {
     metricStreak: "Chuỗi học tập",
     metricLessonsUnit: "bài",
     metricMinutesUnit: "phút",
+    metricDayUnit: "ngày",
     metricDaysUnit: "ngày",
     continueLearning: "Tiếp tục bài học gần nhất",
     continueProgress: "Tiến độ bài học",
@@ -222,6 +229,7 @@ interface CourseSummary {
   id: string;
   title: string;
   subject: string;
+  tags?: string[];
   grade?: string;
   topic?: string;
   duration: number;
@@ -434,14 +442,14 @@ function Slide1Thumbnail({
           className="text-xs sm:text-sm font-black tracking-tight leading-snug line-clamp-2"
           style={{ color: palette.ink }}
         >
-          {title}
+          <InlineText text={title} />
         </h4>
         {subtitle ? (
           <p
             className="mt-1 text-[10px] leading-tight line-clamp-1 font-medium"
             style={{ color: palette.inkSoft }}
           >
-            {subtitle}
+            <InlineText text={subtitle} />
           </p>
         ) : null}
         <div
@@ -469,7 +477,9 @@ function Slide1Thumbnail({
               >
                 {String(idx + 1).padStart(2, "0")}
               </span>
-              <span className="truncate">{bullet}</span>
+              <span className="truncate">
+                <InlineText text={bullet} />
+              </span>
             </div>
           ))}
         </div>
@@ -496,6 +506,7 @@ export function LibraryPanel() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const searchTimerRef = useRef<number | null>(null);
   const [drafts, setDrafts] = useState<DraftInfo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -508,6 +519,9 @@ export function LibraryPanel() {
   const [isManageTagsOpen, setIsManageTagsOpen] = useState(false);
   const [isTrashOpen, setIsTrashOpen] = useState(false);
   const [subjectTags, setSubjectTags] = useState<SubjectTag[]>(DEFAULT_SUBJECT_TAGS);
+  const subjectTagsRef = useRef(subjectTags);
+  subjectTagsRef.current = subjectTags;
+  const dismissedKeysRef = useRef<Set<string>>(new Set());
   const [tagToast, setTagToast] = useState<string | null>(null);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
@@ -516,7 +530,10 @@ export function LibraryPanel() {
   useEffect(() => {
     setMounted(true);
     setStudentProfile(getStudentProfile());
-    setSubjectTags(loadSavedSubjectTags());
+    const saved = loadSavedSubjectTags();
+    setSubjectTags(saved);
+    subjectTagsRef.current = saved;
+    dismissedKeysRef.current = loadDismissedTagKeys();
   }, []);
 
   // Close card context dropdown when clicking outside
@@ -546,44 +563,87 @@ export function LibraryPanel() {
     courses.reduce((acc, c) => acc + (c.duration || 0), 0) / 60
   );
 
-  const load = useCallback(async (targetPage = page, query = searchQuery, quiet = false) => {
-    if (!quiet) {
-      setLoading(true);
-      setError(null);
-    }
-    try {
-      const qEncoded = encodeURIComponent(query.trim());
-      const url = `/api/courses?page=${targetPage}&limit=9${qEncoded ? `&q=${qEncoded}` : ""}`;
-      const response = await fetch(url, { cache: "no-store" });
-      const payload = (await response.json()) as {
-        ok?: boolean;
-        courses?: CourseSummary[];
-        total?: number;
-        page?: number;
-        totalPages?: number;
-        drafts?: DraftInfo[];
-        error?: string;
-      };
-      if (!response.ok) {
-        if (!quiet) setError(payload.error ?? t.libraryLoadFailed);
-        return;
-      }
-      setCourses(payload.courses ?? []);
-      setTotalCourses(payload.total ?? payload.courses?.length ?? 0);
-      setTotalPages(payload.totalPages ?? 1);
-      if (typeof payload.page === "number") setPage(payload.page);
-      setDrafts(payload.drafts ?? []);
-    } catch (caught) {
+  const load = useCallback(
+    async (
+      targetPage = page,
+      query = searchQuery,
+      tagIds = selectedTagIds,
+      quiet = false,
+    ) => {
       if (!quiet) {
-        setError(caught instanceof Error ? caught.message : t.libraryNetworkError);
+        setLoading(true);
+        setError(null);
       }
-    } finally {
-      if (!quiet) setLoading(false);
-    }
-  }, [page, searchQuery, t]);
+      try {
+        const params = new URLSearchParams();
+        params.set("page", String(targetPage));
+        params.set("limit", "9");
+        if (query.trim()) {
+          params.set("q", query.trim());
+        }
+        const allTagList = subjectTagsRef.current.filter((item) => item.id !== "all");
+        const activeFilters: TagFilterSpec[] = allTagList
+          .filter((item) => tagIds.includes(item.id))
+          .map((item) => ({
+            id: item.id,
+            terms: [item.label, item.labelEn, item.query].filter(Boolean),
+            isCustom: Boolean(item.isCustom),
+          }));
+        if (activeFilters.length > 0) {
+          params.set("tagFilters", JSON.stringify(activeFilters));
+          const knownTerms = allTagList.flatMap((item) => [item.label, item.labelEn, item.query]).filter(Boolean);
+          params.set("knownTerms", JSON.stringify(knownTerms));
+        }
+
+        const response = await fetch(`/api/courses?${params.toString()}`, { cache: "no-store" });
+        const payload = (await response.json()) as {
+          ok?: boolean;
+          courses?: CourseSummary[];
+          total?: number;
+          page?: number;
+          totalPages?: number;
+          drafts?: DraftInfo[];
+          error?: string;
+        };
+        if (!response.ok) {
+          if (!quiet) setError(payload.error ?? t.libraryLoadFailed);
+          return;
+        }
+        const loadedCourses = payload.courses ?? [];
+        setCourses(loadedCourses);
+        setTotalCourses(payload.total ?? loadedCourses.length ?? 0);
+        setTotalPages(payload.totalPages ?? 1);
+        if (typeof payload.page === "number") setPage(payload.page);
+        setDrafts(payload.drafts ?? []);
+
+        if (loadedCourses.length > 0) {
+          const discoveredTags = loadedCourses.flatMap((c) =>
+            normalizeCourseTags(c.tags, c.subject),
+          );
+          const { nextTags, added } = mergeCourseTagsIntoSubjectTags(
+            subjectTagsRef.current,
+            discoveredTags,
+            dismissedKeysRef.current,
+          );
+          if (added.length > 0) {
+            subjectTagsRef.current = nextTags;
+            setSubjectTags(nextTags);
+            saveSubjectTags(nextTags);
+          }
+        }
+      } catch (caught) {
+        if (!quiet) {
+          setError(caught instanceof Error ? caught.message : t.libraryNetworkError);
+        }
+      } finally {
+        if (!quiet) setLoading(false);
+      }
+    },
+    [page, searchQuery, selectedTagIds, t],
+  );
 
   useEffect(() => {
-    void load(1, "");
+    void load(1, "", []);
   }, []);
 
   const handleSearchChange = (value: string) => {
@@ -591,15 +651,38 @@ export function LibraryPanel() {
     if (searchTimerRef.current) window.clearTimeout(searchTimerRef.current);
     searchTimerRef.current = window.setTimeout(() => {
       setPage(1);
-      void load(1, value);
+      void load(1, value, selectedTagIds);
     }, 250);
+  };
+
+  const handleToggleTagFilter = (tag: SubjectTag) => {
+    if (tag.id === "all") {
+      setSelectedTagIds([]);
+      setPage(1);
+      void load(1, searchQuery, []);
+      return;
+    }
+    const nextIds = selectedTagIds.includes(tag.id)
+      ? selectedTagIds.filter((id) => id !== tag.id)
+      : [...selectedTagIds, tag.id];
+    setSelectedTagIds(nextIds);
+    setPage(1);
+    void load(1, searchQuery, nextIds);
   };
 
   const clearSearch = () => {
     setSearchQuery("");
     if (searchTimerRef.current) window.clearTimeout(searchTimerRef.current);
     setPage(1);
-    void load(1, "");
+    void load(1, "", selectedTagIds);
+  };
+
+  const clearAllFilters = () => {
+    setSearchQuery("");
+    setSelectedTagIds([]);
+    if (searchTimerRef.current) window.clearTimeout(searchTimerRef.current);
+    setPage(1);
+    void load(1, "", []);
   };
 
   // While anything is being written, re-read quietly so the draft card's
@@ -607,10 +690,10 @@ export function LibraryPanel() {
   useEffect(() => {
     if (drafts.length === 0) return;
     const timer = window.setInterval(() => {
-      void load(page, searchQuery, true);
+      void load(page, searchQuery, selectedTagIds, true);
     }, 8000);
     return () => window.clearInterval(timer);
-  }, [drafts.length, load, page, searchQuery]);
+  }, [drafts.length, load, page, searchQuery, selectedTagIds]);
 
   const remove = useCallback(async (id: string) => {
     setBusyId(id);
@@ -626,11 +709,11 @@ export function LibraryPanel() {
         setError(payload?.error ?? t.libraryDeleteLessonFailed);
         return;
       }
-      await load(page, searchQuery, true);
+      await load(page, searchQuery, selectedTagIds, true);
     } finally {
       setBusyId(null);
     }
-  }, [load, page, searchQuery, t]);
+  }, [load, page, searchQuery, selectedTagIds, t]);
 
   const removeAll = useCallback(async () => {
     if (
@@ -675,28 +758,86 @@ export function LibraryPanel() {
     setSettingsCourse(null);
   }, []);
 
-  const handleSaveTags = useCallback((newTags: SubjectTag[]) => {
-    setSubjectTags(newTags);
-    saveSubjectTags(newTags);
-  }, []);
+  const handleSaveTags = useCallback(
+    (newTags: SubjectTag[]) => {
+      const nextIds = new Set(newTags.map((tag) => tag.id));
+      const nextDismissed = new Set(dismissedKeysRef.current);
+
+      if (newTags === DEFAULT_SUBJECT_TAGS) {
+        nextDismissed.clear();
+      } else {
+        for (const prevTag of subjectTagsRef.current) {
+          if (prevTag.id !== "all" && !nextIds.has(prevTag.id)) {
+            [prevTag.label, prevTag.labelEn, prevTag.query]
+              .map((s) => normalizeVietnameseSearch(s))
+              .filter(Boolean)
+              .forEach((k) => nextDismissed.add(k));
+          }
+        }
+        for (const tag of newTags) {
+          [tag.label, tag.labelEn, tag.query]
+            .map((s) => normalizeVietnameseSearch(s))
+            .filter(Boolean)
+            .forEach((k) => nextDismissed.delete(k));
+        }
+      }
+      dismissedKeysRef.current = nextDismissed;
+      saveDismissedTagKeys(nextDismissed);
+
+      setSubjectTags(newTags);
+      subjectTagsRef.current = newTags;
+      saveSubjectTags(newTags);
+      const validIds = new Set(newTags.map((tag) => tag.id));
+      const nextSelected = selectedTagIds.filter((id) => validIds.has(id));
+      if (nextSelected.length !== selectedTagIds.length) {
+        setSelectedTagIds(nextSelected);
+        setPage(1);
+        void load(1, searchQuery, nextSelected, true);
+      } else if (selectedTagIds.length > 0) {
+        void load(page, searchQuery, selectedTagIds, true);
+      }
+    },
+    [load, page, searchQuery, selectedTagIds],
+  );
 
   const handleCourseUpdated = useCallback(
-    (updated: { id: string; subject: string; grade?: string }) => {
+    (updated: { id: string; subject: string; tags: string[]; grade?: string }) => {
+      const nextDismissed = new Set(dismissedKeysRef.current);
+      for (const tagName of updated.tags) {
+        const key = normalizeVietnameseSearch(tagName);
+        if (key) nextDismissed.delete(key);
+      }
+      dismissedKeysRef.current = nextDismissed;
+      saveDismissedTagKeys(nextDismissed);
+
+      const { nextTags, added } = mergeCourseTagsIntoSubjectTags(
+        subjectTagsRef.current,
+        updated.tags,
+        nextDismissed,
+      );
+      if (added.length > 0) {
+        subjectTagsRef.current = nextTags;
+        setSubjectTags(nextTags);
+        saveSubjectTags(nextTags);
+      }
+
       setCourses((prev) =>
         prev.map((c) =>
           c.id === updated.id
-            ? { ...c, subject: updated.subject, grade: updated.grade ?? c.grade }
+            ? { ...c, subject: updated.subject, tags: updated.tags, grade: updated.grade ?? c.grade }
             : c,
         ),
       );
+      const summaryLabel = updated.tags.join(", ");
       setTagToast(
         lang === "vi"
-          ? `Đã cập nhật thẻ môn học thành "${updated.subject}"!`
-          : `Updated subject tag to "${updated.subject}"!`,
+          ? `Đã cập nhật thẻ bài giảng: "${summaryLabel}"!`
+          : `Updated lesson tags: "${summaryLabel}"!`,
       );
       setTimeout(() => setTagToast(null), 3500);
+      void load(page, searchQuery, selectedTagIds, true);
     },
-    [lang],
+    [lang, load, page, searchQuery, selectedTagIds],
   );
 
   return (
@@ -712,19 +853,19 @@ export function LibraryPanel() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => void load(page)}
-            className="btn-ghost"
+            className="btn-icon h-9 w-9 text-mist-300 hover:text-mist-100"
             title={t.libraryRefresh}
+            aria-label={t.libraryRefresh}
           >
             {loading ? (
               <LoaderCircle className="h-4 w-4 animate-spin text-mist-300" />
             ) : (
               <RefreshCw className="h-4 w-4" />
             )}
-            <span className="hidden sm:inline">{t.libraryRefresh}</span>
           </button>
 
           <button
@@ -738,29 +879,41 @@ export function LibraryPanel() {
           </button>
 
           {totalCourses > 0 ? (
-            <button
-              type="button"
-              onClick={() => void removeAll()}
-              disabled={clearing || loading}
-              className="btn-ghost text-red-500 hover:text-red-600"
-              title={t.libraryDeleteAllTitle}
-            >
-              {clearing ? (
-                <LoaderCircle className="h-4 w-4 animate-spin" />
-              ) : (
-                <Trash2 className="h-4 w-4" />
-              )}
-              <span className="hidden sm:inline">{t.libraryDeleteAll}</span>
-            </button>
+            <div className="course-menu-container relative">
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveMenuId(activeMenuId === "__library_actions__" ? null : "__library_actions__")
+                }
+                className="btn-icon h-9 w-9 text-mist-400 hover:text-mist-100"
+                title={t.moreOptions}
+                aria-label={t.moreOptions}
+              >
+                <MoreVertical className="h-4 w-4" />
+              </button>
+              {activeMenuId === "__library_actions__" ? (
+                <div className="absolute right-0 top-full mt-1.5 z-30 w-44 rounded-xl border border-ink-700 bg-ink-950 p-1.5 shadow-2xl">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveMenuId(null);
+                      void removeAll();
+                    }}
+                    disabled={clearing || loading}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-red-500 hover:bg-red-500/10 hover:text-red-400"
+                    title={t.libraryDeleteAllTitle}
+                  >
+                    {clearing ? (
+                      <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" />
+                    )}
+                    <span>{t.libraryDeleteAll}</span>
+                  </button>
+                </div>
+              ) : null}
+            </div>
           ) : null}
-
-          <Link
-            href="/studio"
-            className="btn-primary inline-flex items-center gap-2 px-4 py-2 text-xs font-bold shadow-md shadow-white/10"
-          >
-            <Sparkles className="h-4 w-4" />
-            <span>{t.libraryNewLesson}</span>
-          </Link>
         </div>
       </div>
 
@@ -846,53 +999,52 @@ export function LibraryPanel() {
 
       {/* Quick LMS Metrics Ribbon */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="flex items-center gap-3 rounded-xl border border-ink-800 bg-ink-900/60 p-3.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-brand-500/30 bg-brand-500/10 text-brand-400">
-            <BookOpen className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[11px] font-medium text-mist-400">{t.metricLessons}</p>
-            <p className="text-base font-bold text-mist-100">{totalCourses} {t.metricLessonsUnit}</p>
-          </div>
+        <div className="rounded-xl border border-ink-800 bg-ink-900/60 px-4 py-3">
+          <p className="flex items-center gap-1.5 text-[11px] font-medium text-mist-400">
+            <BookOpen className="h-3.5 w-3.5 text-brand-400" />
+            <span>{t.metricLessons}</span>
+          </p>
+          <p className="mt-1 text-lg font-bold tracking-tight text-mist-100">
+            {totalCourses} {t.metricLessonsUnit}
+          </p>
         </div>
 
-        <div className="flex items-center gap-3 rounded-xl border border-ink-800 bg-ink-900/60 p-3.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
-            <Target className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[11px] font-medium text-mist-400">{t.metricCompleted}</p>
-            <p className="text-base font-bold text-mist-100" suppressHydrationWarning>
-              {mounted ? completedCount : 0} {t.metricLessonsUnit}
-            </p>
-          </div>
+        <div className="rounded-xl border border-ink-800 bg-ink-900/60 px-4 py-3">
+          <p className="flex items-center gap-1.5 text-[11px] font-medium text-mist-400">
+            <Target className="h-3.5 w-3.5 text-emerald-400" />
+            <span>{t.metricCompleted}</span>
+          </p>
+          <p className="mt-1 text-lg font-bold tracking-tight text-mist-100" suppressHydrationWarning>
+            {mounted ? completedCount : 0} {t.metricLessonsUnit}
+          </p>
         </div>
 
-        <div className="flex items-center gap-3 rounded-xl border border-ink-800 bg-ink-900/60 p-3.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-sky-500/30 bg-sky-500/10 text-sky-400">
-            <Clock className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[11px] font-medium text-mist-400">{t.metricDuration}</p>
-            <p className="text-base font-bold text-mist-100">{totalDurationMinutes} {t.metricMinutesUnit}</p>
-          </div>
+        <div className="rounded-xl border border-ink-800 bg-ink-900/60 px-4 py-3">
+          <p className="flex items-center gap-1.5 text-[11px] font-medium text-mist-400">
+            <Clock className="h-3.5 w-3.5 text-sky-400" />
+            <span>{t.metricDuration}</span>
+          </p>
+          <p className="mt-1 text-lg font-bold tracking-tight text-mist-100">
+            {totalDurationMinutes} {t.metricMinutesUnit}
+          </p>
         </div>
 
-        <div className="flex items-center gap-3 rounded-xl border border-ink-800 bg-ink-900/60 p-3.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-400">
-            <Flame className="h-5 w-5 text-amber-400" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[11px] font-medium text-mist-400">{t.metricStreak}</p>
-            <p className="text-base font-bold text-mist-100" suppressHydrationWarning>
-              {mounted ? studentProfile.streak : 1} {t.metricDaysUnit}
-            </p>
-          </div>
+        <div className="rounded-xl border border-ink-800 bg-ink-900/60 px-4 py-3">
+          <p className="flex items-center gap-1.5 text-[11px] font-medium text-mist-400">
+            <Flame className="h-3.5 w-3.5 text-amber-400" />
+            <span>{t.metricStreak}</span>
+          </p>
+          <p className="mt-1 text-lg font-bold tracking-tight text-mist-100" suppressHydrationWarning>
+            {(() => {
+              const streak = mounted ? studentProfile.streak : 1;
+              return `${streak} ${streak === 1 ? t.metricDayUnit : t.metricDaysUnit}`;
+            })()}
+          </p>
         </div>
       </div>
 
       {/* Continue Learning Hero Card (Coursera / Netflix style) */}
-      {continueCourse && !searchQuery.trim() && page === 1 && continueTheme ? (
+      {continueCourse && !searchQuery.trim() && selectedTagIds.length === 0 && page === 1 && continueTheme ? (
         <div className="relative overflow-hidden rounded-2xl border border-ink-800 bg-gradient-to-r from-ink-900 via-ink-850 to-ink-900 p-5 sm:p-6 shadow-md">
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6">
             {/* Left: Slide 1 Miniature Preview */}
@@ -986,70 +1138,82 @@ export function LibraryPanel() {
           ) : null}
         </div>
 
-        {/* Clean Subject Filter Tabs with SVG Icons and Add/Manage actions */}
+        {/* Clean Subject Filter Tabs: multi-select filters independent from search bar */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
           {subjectTags.map((tag) => {
-            const isSelected =
-              (!tag.query && !searchQuery.trim()) ||
-              (tag.query && searchQuery.toLowerCase().includes(tag.query.toLowerCase()));
-            const TagIcon = getTagIconComponent(tag.iconName);
+            const isAll = tag.id === "all";
+            const isSelected = isAll
+              ? selectedTagIds.length === 0
+              : selectedTagIds.includes(tag.id);
+            const TagIcon = isAll ? getTagIconComponent(tag.iconName) : null;
             const colorCfg = getTagColorConfig(tag.color);
             const label = lang === "vi" ? tag.label : tag.labelEn || tag.label;
             return (
               <button
                 key={tag.id}
                 type="button"
-                onClick={() => handleSearchChange(tag.query)}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all ${
+                aria-pressed={isSelected}
+                onClick={() => handleToggleTagFilter(tag)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
                   isSelected
                     ? `${colorCfg.activePillClass}`
                     : "border border-ink-800 bg-ink-900/60 text-mist-300 hover:border-ink-700 hover:bg-ink-850 hover:text-mist-100"
                 }`}
               >
-                <TagIcon
-                  className={`h-3.5 w-3.5 transition-colors ${
-                    isSelected ? "text-white" : colorCfg.accentClass
-                  }`}
-                />
+                {TagIcon ? (
+                  <TagIcon
+                    className={`h-3.5 w-3.5 transition-colors ${
+                      isSelected ? "text-white" : colorCfg.accentClass
+                    }`}
+                  />
+                ) : (
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full transition-colors ${
+                      isSelected ? "bg-white" : `bg-current ${colorCfg.accentClass}`
+                    }`}
+                    aria-hidden="true"
+                  />
+                )}
                 <span>{label}</span>
               </button>
             );
           })}
 
-          {/* Quick Action: Thêm thẻ mới */}
+          {/* Single Manage / Add Tag action */}
           <button
             type="button"
             onClick={() => setIsManageTagsOpen(true)}
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-dashed border-ink-700 bg-ink-900/40 px-3 py-1.5 text-xs font-semibold text-brand-400 hover:border-brand-500 hover:bg-brand-500/10 hover:text-brand-300 transition-all"
-            title={lang === "vi" ? "Thêm thẻ môn học mới" : "Add new subject tag"}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>{lang === "vi" ? "Thêm thẻ" : "Add Tag"}</span>
-          </button>
-
-          {/* Quick Action: Quản lý thẻ */}
-          <button
-            type="button"
-            onClick={() => setIsManageTagsOpen(true)}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-ink-800 bg-ink-900/40 px-2.5 py-1.5 text-xs font-medium text-mist-400 hover:border-ink-700 hover:bg-ink-850 hover:text-mist-200 transition-all"
-            title={lang === "vi" ? "Quản lý / Xóa thẻ môn học" : "Manage / Delete subject tags"}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-dashed border-ink-700 bg-ink-900/40 px-3 py-1.5 text-xs font-medium text-mist-300 hover:border-brand-500 hover:bg-brand-500/10 hover:text-brand-300 transition-all"
+            title={lang === "vi" ? "Thêm hoặc quản lý thẻ môn học" : "Add or manage subject tags"}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">{lang === "vi" ? "Quản lý thẻ" : "Manage"}</span>
+            <span>{lang === "vi" ? "Quản lý thẻ" : "Manage Tags"}</span>
           </button>
         </div>
       </div>
 
-      {searchQuery.trim() ? (
-        <div className="flex items-center justify-between text-xs text-mist-400 px-1">
+      {searchQuery.trim() || selectedTagIds.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-mist-400 px-1">
           <span>
-            {t.librarySearchMatch
-              .replace("{count}", String(totalCourses))
-              .replace("{query}", searchQuery)}
+            {(() => {
+              const selectedLabels = subjectTags
+                .filter((tag) => selectedTagIds.includes(tag.id))
+                .map((tag) => (lang === "vi" ? tag.label : tag.labelEn || tag.label))
+                .join(", ");
+              const summaryText = [
+                selectedLabels,
+                searchQuery.trim() ? `"${searchQuery.trim()}"` : "",
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              return t.librarySearchMatch
+                .replace("{count}", String(totalCourses))
+                .replace("{query}", summaryText);
+            })()}
           </span>
           <button
             type="button"
-            onClick={clearSearch}
+            onClick={clearAllFilters}
             className="text-brand-500 hover:underline font-medium"
           >
             {t.libraryResetSearch}
@@ -1075,7 +1239,7 @@ export function LibraryPanel() {
           ))}
         </div>
       ) : courses.length === 0 ? (
-        totalCourses === 0 && !searchQuery.trim() ? (
+        totalCourses === 0 && !searchQuery.trim() && selectedTagIds.length === 0 ? (
           /* Clean empty library box */
           <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-ink-800 bg-ink-900/30 p-12 text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-ink-700 bg-ink-800/60 text-mist-300 shadow-inner">
@@ -1101,11 +1265,21 @@ export function LibraryPanel() {
             <Search className="mx-auto h-8 w-8 text-mist-500" />
             <p className="mt-3 font-semibold text-mist-100">{t.librarySearchEmptyTitle}</p>
             <p className="mx-auto mt-2 max-w-md text-sm text-mist-400">
-              {t.librarySearchEmptyDesc.replace("{query}", searchQuery)}
+              {t.librarySearchEmptyDesc.replace(
+                "{query}",
+                [
+                  ...subjectTags
+                    .filter((tag) => selectedTagIds.includes(tag.id))
+                    .map((tag) => (lang === "vi" ? tag.label : tag.labelEn || tag.label)),
+                  searchQuery.trim(),
+                ]
+                  .filter(Boolean)
+                  .join(", "),
+              )}
             </p>
             <button
               type="button"
-              onClick={clearSearch}
+              onClick={clearAllFilters}
               className="btn-primary mt-4 inline-flex items-center gap-1.5 text-xs"
             >
               <RefreshCw className="h-3.5 w-3.5" /> {t.libraryResetSearch}
@@ -1116,8 +1290,7 @@ export function LibraryPanel() {
         <>
           <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {courses.map((course) => {
-                const theme = getSubjectTheme(course.subject);
-                const ThemeIcon = theme.Icon;
+                const courseTags = normalizeCourseTags(course.tags, course.subject);
                 const progress = studentProfile.lessonProgress[course.id]?.percent || 0;
                 const isMenuOpen = activeMenuId === course.id;
 
@@ -1133,17 +1306,6 @@ export function LibraryPanel() {
                     >
                       <Slide1Thumbnail course={course} lang={lang} />
 
-                      {/* Floating pill badges on top */}
-                      <div className="absolute top-2.5 inset-x-2.5 z-20 flex items-center justify-between gap-1.5 pointer-events-none">
-                        <span className="rounded-md border border-ink-700/80 bg-ink-950/85 px-2 py-0.5 text-[10px] font-semibold text-mist-200 backdrop-blur-md shadow-sm">
-                          {course.source === "gemini" ? "AI Lesson" : t.librarySample}
-                        </span>
-                        <span className="flex items-center gap-1 rounded-md border border-ink-700/80 bg-ink-950/85 px-2 py-0.5 text-[10px] font-mono text-mist-200 backdrop-blur-md shadow-sm">
-                          <Clock className="h-3 w-3 text-mist-400" />
-                          {formatClock(course.duration)}
-                        </span>
-                      </div>
-
                       {/* Hover Play Button Overlay */}
                       <div className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition-opacity duration-200 group-hover:opacity-100 backdrop-blur-[1px] z-20">
                         <div className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-500 text-white shadow-lg shadow-brand-500/30 transform transition-transform group-hover:scale-110">
@@ -1154,8 +1316,8 @@ export function LibraryPanel() {
 
                     {/* Card Body */}
                     <div className="flex flex-1 flex-col p-4">
-                      {/* Subject & Grade Tag - Clickable to quickly edit subject tag */}
-                      <div className="flex items-center gap-2">
+                      {/* Subject Tags, Grade & Source Badge */}
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1163,18 +1325,32 @@ export function LibraryPanel() {
                             e.stopPropagation();
                             setEditingTagCourse(course);
                           }}
-                          className={`group/tag inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-semibold ${theme.badge} hover:ring-1 hover:ring-brand-500/50 hover:scale-[1.02] transition-all cursor-pointer`}
-                          title={lang === "vi" ? "Bấm để đổi thẻ môn học" : "Click to edit subject tag"}
+                          className="group/tag inline-flex flex-wrap items-center gap-1.5 cursor-pointer"
+                          title={lang === "vi" ? "Bấm để sửa hoặc gắn nhiều thẻ môn học" : "Click to edit subject tags"}
                         >
-                          <ThemeIcon className="h-3 w-3" />
-                          <span>{course.subject}</span>
-                          <Edit3 className="h-2.5 w-2.5 opacity-60 group-hover/tag:opacity-100 transition-opacity ml-0.5 text-mist-400" />
+                          {courseTags.map((tagLabel) => {
+                            const tagTheme = getSubjectTheme(tagLabel);
+                            const TagIcon = tagTheme.Icon;
+                            return (
+                              <span
+                                key={tagLabel}
+                                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold ${tagTheme.badge} group-hover/tag:ring-1 group-hover/tag:ring-brand-500/50 transition-all`}
+                              >
+                                <TagIcon className="h-3 w-3 shrink-0" />
+                                <span>{tagLabel}</span>
+                              </span>
+                            );
+                          })}
+                          <Edit3 className="h-3 w-3 opacity-0 group-hover/tag:opacity-100 transition-opacity text-mist-400" />
                         </button>
                         {course.grade ? (
                           <span className="text-xs font-medium text-mist-400">
-                            Khối {course.grade}
+                            {lang === "vi" ? `Khối ${course.grade}` : `Grade ${course.grade}`}
                           </span>
                         ) : null}
+                        <span className="ml-auto shrink-0 rounded bg-ink-800/80 px-1.5 py-0.5 text-[10px] font-medium text-mist-400">
+                          {course.source === "gemini" ? "AI Lesson" : t.librarySample}
+                        </span>
                       </div>
 
                       {/* Course Title */}
@@ -1185,8 +1361,15 @@ export function LibraryPanel() {
                       </h3>
 
                       {/* Meta info */}
-                      <p className="mt-1 text-xs text-mist-400">
-                        {course.sceneCount} {t.libraryScenes} · {relative(course.updatedAt, t)}
+                      <p className="mt-1 flex items-center gap-1.5 text-xs text-mist-400">
+                        <span>{course.sceneCount} {t.libraryScenes}</span>
+                        <span>·</span>
+                        <span className="inline-flex items-center gap-1 font-mono text-[11px]">
+                          <Clock className="h-3 w-3" />
+                          {formatClock(course.duration)}
+                        </span>
+                        <span>·</span>
+                        <span>{relative(course.updatedAt, t)}</span>
                       </p>
 
                       {/* Progress Bar (if started) */}
@@ -1314,29 +1497,29 @@ export function LibraryPanel() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    const prev = Math.max(1, page - 1);
-                    setPage(prev);
-                    void load(prev, searchQuery);
-                  }}
-                  disabled={page <= 1 || loading}
-                  className="btn-ghost px-2.5 py-1.5 text-xs"
-                  aria-label={t.libraryPrevious}
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <span className="font-mono text-xs text-mist-300">
-                  {t.libraryPageOf
-                    .replace("{page}", String(page))
-                    .replace("{total}", String(totalPages))}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = Math.min(totalPages, page + 1);
-                    setPage(next);
-                    void load(next, searchQuery);
-                  }}
+                    onClick={() => {
+                      const prev = Math.max(1, page - 1);
+                      setPage(prev);
+                      void load(prev, searchQuery, selectedTagIds);
+                    }}
+                    disabled={page <= 1 || loading}
+                    className="btn-ghost px-2.5 py-1.5 text-xs"
+                    aria-label={t.libraryPrevious}
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <span className="font-mono text-xs text-mist-300">
+                    {t.libraryPageOf
+                      .replace("{page}", String(page))
+                      .replace("{total}", String(totalPages))}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = Math.min(totalPages, page + 1);
+                      setPage(next);
+                      void load(next, searchQuery, selectedTagIds);
+                    }}
                   disabled={page >= totalPages || loading}
                   className="btn-ghost px-2.5 py-1.5 text-xs"
                   aria-label={t.libraryNext}
@@ -1357,7 +1540,7 @@ export function LibraryPanel() {
           onClose={closeSettings}
           onRefresh={() => {
             closeSettings();
-            void load(page, searchQuery, true);
+            void load(page, searchQuery, selectedTagIds, true);
           }}
         />
       ) : null}
@@ -1387,7 +1570,7 @@ export function LibraryPanel() {
       <TrashModal
         isOpen={isTrashOpen}
         onClose={() => setIsTrashOpen(false)}
-        onRestored={() => void load(page, searchQuery, true)}
+        onRestored={() => void load(page, searchQuery, selectedTagIds, true)}
       />
 
       {/* Notification Toast */}

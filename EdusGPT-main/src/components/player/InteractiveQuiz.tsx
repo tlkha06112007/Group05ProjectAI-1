@@ -18,7 +18,7 @@ interface InteractiveQuizProps {
   sceneId: string;
   question: string;
   options: QuizOption[];
-  /** Lesson output language ("vi", "en", etc.) so quiz chrome matches the generated lesson. */
+  /** Lesson output language tag (e.g. "en", "vi") for sanitization fallbacks. */
   language?: string;
   /**
    * The question bank, when the slide carries several questions. Absent (or a
@@ -95,9 +95,8 @@ const COPY = {
  * holds the deck until the student has actually finished thinking — a mid-bank
  * pause would let the room "answer" one question and sail past the rest.
  */
-export function InteractiveQuiz({ sceneId, question, options, language, questions, autoNextPending, onAnswer }: InteractiveQuizProps) {
-  const uiLang = useLang();
-  const t = COPY[lessonUiLang(language, uiLang)];
+export function InteractiveQuiz({ sceneId, question, options, questions, language, autoNextPending, onAnswer }: InteractiveQuizProps) {
+  const t = useCopy(COPY);
   const rawBank = quizQuestionsOf({ question, options, questions });
   const bank = useMemo(
     () => rawBank.map((q, idx) => sanitizeQuizQuestion(q, idx + 1, language)),

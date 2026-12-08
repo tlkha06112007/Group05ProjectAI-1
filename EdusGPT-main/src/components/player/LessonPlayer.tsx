@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -25,16 +32,15 @@ import { LESSONS_CHANGED_EVENT, loadStoredLessons, setActiveLessonId } from "@/l
 import { recordLessonProgress } from "@/lib/student/profile";
 import { normalizeVietnameseSearch, slugify } from "@/lib/format";
 import { GsapSlideStage } from "./GsapSlideStage";
-import { FullscreenControls } from "./FullscreenControls";
 import { ScrubBar } from "./ScrubBar";
 import { TransportBar } from "./TransportBar";
 import { ChapterList } from "./ChapterList";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { FlashcardModal } from "./FlashcardModal";
 import { QuizModal } from "./QuizModal";
-import { TeacherVoice, type VoiceState } from "./TeacherVoice";
+import { TeacherVoice, type CachedNarration, type VoiceState } from "./TeacherVoice";
 import { LessonLoadingModal } from "./LessonLoadingModal";
-import { createNarrationChannel } from "@/lib/karaoke";
+import { createNarrationChannel, setChannelWords } from "@/lib/karaoke";
 import { ClassroomAgentChat } from "./ClassroomAgentChat";
 import { useCopy } from "@/i18n/provider";
 
@@ -45,6 +51,7 @@ const COPY = {
     playerSearchEmpty: "No matching lessons",
     playerVoicePreparing: "Building voice",
     playerVoiceSpeaking: "Reading",
+    playerExport: "Export",
     playerExportHtml: "Export HTML",
     playerExportHtmlTitle: "Export as a self-contained offline interactive HTML player",
     exportHtmlKind: "Standalone HTML Lesson",
@@ -74,6 +81,7 @@ const COPY = {
     playerSearchEmpty: "Không có bài học phù hợp",
     playerVoicePreparing: "Đang tạo giọng",
     playerVoiceSpeaking: "Đang đọc",
+    playerExport: "Xuất",
     playerExportHtml: "Xuất HTML",
     playerExportHtmlTitle: "Xuất bài giảng thành file HTML tự chạy offline không cần mạng",
     exportHtmlKind: "Bài giảng HTML độc lập",
@@ -118,6 +126,20 @@ function downloadBlob(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
+/**
+ * Ignores stage click / double-click gestures on buttons, controls, quizzes,
+ * 3D simulation panels, and zoom overlays so interactive widgets never pause
+ * or fullscreen unexpectedly.
+ */
+function isInteractiveStageTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return Boolean(
+    target.closest(
+      '[data-stage-controls], .stage-bar, .stage-rail, .scene-interactive-panel, .scene-zoom-overlay, button, a, input, select, textarea, label, summary, [role="button"], [role="slider"], [role="menuitem"], [role="menuitemradio"]',
+    ),
+  );
+}
+
 interface LessonPlayerProps {
   initialLesson: Lesson;
   samples: Lesson[];
@@ -147,6 +169,44 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
   const [aiChatOpen, setAiChatOpen] = useState(false);
   const [exportDropdownOpen, setExportDropdownOpen] = useState(false);
   const [outlineExpanded, setOutlineExpanded] = useState(false);
+  const [showSubtitles, setShowSubtitles] = useState(true);
+  const [stageHovered, setStageHovered] = useState(false);
+  const [playFeedback, setPlayFeedback] = useState<{ kind: "play" | "pause"; key: number } | null>(null);
+  const stageIdleTimerRef = useRef<number | null>(null);
+  const playFeedbackTimerRef = useRef<number | null>(null);
+  const playFeedbackKeyRef = useRef(0);
+  const lastMousePosRef = useRef<{ x: number; y: number } | null>(null);
+
+  const wakeStageControls = useCallback(() => {
+    setStageHovered(true);
+    if (stageIdleTimerRef.current !== null) {
+      window.clearTimeout(stageIdleTimerRef.current);
+    }
+    stageIdleTimerRef.current = window.setTimeout(() => {
+      setStageHovered(false);
+    }, 2400);
+  }, []);
+
+  const handleStageMouseMove = useCallback(
+    (event: ReactMouseEvent<HTMLDivElement>) => {
+      const prev = lastMousePosRef.current;
+      if (prev && prev.x === event.clientX && prev.y === event.clientY) return;
+      lastMousePosRef.current = { x: event.clientX, y: event.clientY };
+      wakeStageControls();
+    },
+    [wakeStageControls],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (stageIdleTimerRef.current !== null) {
+        window.clearTimeout(stageIdleTimerRef.current);
+      }
+      if (playFeedbackTimerRef.current !== null) {
+        window.clearTimeout(playFeedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (lesson?.id) {
@@ -185,6 +245,17 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
    * quiz, chapter list and all — sixty times a second.
    */
   const narration = useRef(createNarrationChannel()).current;
+  const sharedAudioCacheRef = useRef(new Map<string, CachedNarration>());
+
+  useEffect(() => {
+    const cache = sharedAudioCacheRef.current;
+    return () => {
+      for (const entry of cache.values()) {
+        URL.revokeObjectURL(entry.url);
+      }
+      cache.clear();
+    };
+  }, []);
 
   const timebase = useTimebase({
     duration: lesson.duration,
@@ -206,6 +277,64 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
     duration: tbDuration,
     rate: tbRate,
   } = timebase;
+
+  const playingRef = useRef(timebase.playing);
+  playingRef.current = timebase.playing;
+
+  const clearPlayFeedback = useCallback(() => {
+    if (playFeedbackTimerRef.current !== null) {
+      window.clearTimeout(playFeedbackTimerRef.current);
+      playFeedbackTimerRef.current = null;
+    }
+    setPlayFeedback(null);
+  }, []);
+
+  const triggerPlayFeedback = useCallback((kind: "play" | "pause") => {
+    playFeedbackKeyRef.current += 1;
+    setPlayFeedback({ kind, key: playFeedbackKeyRef.current });
+    if (playFeedbackTimerRef.current !== null) {
+      window.clearTimeout(playFeedbackTimerRef.current);
+    }
+    playFeedbackTimerRef.current = window.setTimeout(() => {
+      setPlayFeedback(null);
+      playFeedbackTimerRef.current = null;
+    }, 560);
+  }, []);
+
+  const handleTogglePlay = useCallback(() => {
+    const nextKind = playingRef.current ? "pause" : "play";
+    tbToggle();
+    triggerPlayFeedback(nextKind);
+  }, [tbToggle, triggerPlayFeedback]);
+
+  const handleStageClick = useCallback(
+    (event: ReactMouseEvent<HTMLDivElement>) => {
+      if (event.button !== 0) return;
+      if (isInteractiveStageTarget(event.target)) return;
+      if (window.getSelection()?.toString().trim()) return;
+      wakeStageControls();
+      // Toggle immediately on first click (0ms delay like YouTube); if this is the
+      // second click of a double-click, revert that flip silently before dblclick
+      // switches fullscreen.
+      if (event.detail <= 1) {
+        handleTogglePlay();
+      } else if (event.detail === 2) {
+        tbToggle();
+        clearPlayFeedback();
+      }
+    },
+    [clearPlayFeedback, handleTogglePlay, tbToggle, wakeStageControls],
+  );
+
+  const handleStageDoubleClick = useCallback(
+    (event: ReactMouseEvent<HTMLDivElement>) => {
+      if (isInteractiveStageTarget(event.target)) return;
+      clearPlayFeedback();
+      wakeStageControls();
+      toggleFullscreen();
+    },
+    [clearPlayFeedback, toggleFullscreen, wakeStageControls],
+  );
 
   // Escape and the browser's own fullscreen button both leave fullscreen without
   // routing through `toggleFullscreen`, so the flag follows the document.
@@ -385,24 +514,27 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
   // every render, so depending on it re-attached this subscription (and its
   // synchronous setState) on every render — the "Maximum update depth" loop.
   const subscribeTime = timebase.subscribe;
+  const lessonMetaRef = useRef(lesson);
+  lessonMetaRef.current = lesson;
   useEffect(() => {
     let lastPercent = 0;
     return subscribeTime((time, meta) => {
-      const scene = sceneIndexAt(lesson, time);
-      const chapter = chapterIndexAt(lesson, time);
-      setActiveScene((current) => (current === scene ? current : scene));
-      setActiveChapter((current) => (current === chapter ? current : chapter));
+      const current = lessonMetaRef.current;
+      const scene = sceneIndexAt(current, time);
+      const chapter = chapterIndexAt(current, time);
+      setActiveScene((prev) => (prev === scene ? prev : scene));
+      setActiveChapter((prev) => (prev === chapter ? prev : chapter));
 
       // Record student lesson progress for LMS tracking
-      if (lesson.duration > 0 && lesson.id) {
-        const percent = Math.min(100, Math.round((time / lesson.duration) * 100));
+      if (current.duration > 0 && current.id) {
+        const percent = Math.min(100, Math.round((time / current.duration) * 100));
         if (percent >= lastPercent + 5 || percent === 100) {
           lastPercent = percent;
-          recordLessonProgress(lesson.id, percent, scene, time);
+          recordLessonProgress(current.id, percent, scene, time);
         }
       }
     });
-  }, [subscribeTime, lesson]);
+  }, [subscribeTime, lesson.id, lesson.duration, lesson.scenes]);
 
   // --- A→B loop helpers ----------------------------------------------------
   // `timeRef` is the same ref object for the life of the hook, so this stays
@@ -454,7 +586,7 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
         case "k":
         case "K":
           event.preventDefault();
-          tbToggle();
+          handleTogglePlay();
           break;
         case "ArrowLeft":
           event.preventDefault();
@@ -528,7 +660,7 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [tbSeek, tbSeekBy, tbToggle, tbStepFrames, tbSetRate, tbToggleMute, tbDuration, tbRate, setLoopPoint, loadingModalOpen]);
+  }, [tbSeek, tbSeekBy, handleTogglePlay, tbStepFrames, tbSetRate, tbToggleMute, tbDuration, tbRate, setLoopPoint, loadingModalOpen]);
 
   // --- JSON export (the lesson content, for backups and imports) ------------
   const exportLesson = useCallback(async () => {
@@ -725,6 +857,7 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
         <LessonLoadingModal
           lesson={lesson}
           narration={narration}
+          sharedCacheRef={sharedAudioCacheRef}
           isOpen={loadingModalOpen}
           onFinish={() => setLoadingModalOpen(false)}
           onCancel={() => {
@@ -733,14 +866,14 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
           }}
         />
         {/* Left column: Video stage, toolbar, transport controls */}
-        <div className="relative flex min-w-0 flex-col space-y-2 lg:min-h-0 lg:gap-2.5 lg:space-y-0 lg:overflow-y-auto">
+        <div className="relative flex min-w-0 flex-col space-y-2 lg:min-h-0 lg:gap-1.5 lg:space-y-0 lg:overflow-y-auto">
           {/* toolbar */}
-          <div className="panel relative z-30 flex flex-wrap items-center justify-between gap-2.5 p-2.5">
-            {/* Left controls: search, subject chip, teacher voice */}
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          <div className="panel relative z-30 flex flex-wrap items-center justify-between gap-1.5 px-2 py-1.5 lg:flex-nowrap">
+            {/* Left controls: search, teacher voice, active slide indicator */}
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 lg:flex-nowrap">
               {/* Thanh tìm kiếm & chọn bài giảng thông minh */}
               <div
-                className="relative z-40 min-w-[12rem] sm:min-w-[14rem] max-w-[20rem] flex-1"
+                className="relative z-40 min-w-[7.5rem] flex-1 basis-32 lg:max-w-[16rem] lg:basis-auto"
                 onBlur={(e) => {
                   if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
                     setLessonSearchOpen(false);
@@ -767,7 +900,7 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
                       }
                     }}
                     placeholder={t.playerSearchPlaceholder}
-                    className="w-full rounded-xl border border-ink-700 bg-ink-900/90 py-1.5 pl-8 pr-7 text-xs text-mist-100 placeholder:text-mist-500 focus:border-brand-500 focus:outline-none transition-colors truncate shadow-inner"
+                    className="w-full rounded-xl border border-ink-700 bg-ink-900/90 py-1.5 pl-7 pr-6 text-xs text-mist-100 placeholder:text-mist-500 focus:border-brand-500 focus:outline-none transition-colors truncate shadow-inner"
                   />
                   {lessonSearchOpen && lessonSearch ? (
                     <button
@@ -879,6 +1012,8 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
                   timebase={timebase}
                   activeSceneIndex={activeScene}
                   loopEnabled={loop.enabled}
+                  ready={!loadingModalOpen}
+                  sharedCacheRef={sharedAudioCacheRef}
                   onVoiceState={setVoiceState}
                   onVoiceChange={(nextVoice) => {
                     setLesson((prev) => {
@@ -899,50 +1034,51 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
                     if (update.type === "position") {
                       narration.live = { sceneIndex: update.sceneIndex, time: update.time };
                     } else if (update.type === "words") {
-                      narration.words.set(update.sceneIndex, update.words);
+                      setChannelWords(narration, update.sceneIndex, update.words);
+                    } else if (update.type === "stop") {
+                      narration.live = null;
                     }
                   }}
                 />
               </div>
 
-              {/* Which slide the voice is on, so a silent gap reads as "loading",
-                  not "broken". */}
+              {/* Which slide the voice is on, kept compact so it never wraps the toolbar at 100% zoom. */}
               {voiceState.status !== "idle" && voiceState.sceneIndex !== null ? (
                 <span
-                  className={`chip shrink-0 ${voiceState.status === "preparing"
+                  className={`chip shrink-0 whitespace-nowrap !px-2 !py-1 !text-[11px] ${voiceState.status === "preparing"
                     ? "border-gold-500/60 bg-gold-500/10 text-gold-600"
                     : "border-brand-500/60 bg-brand-500/10 text-brand-300"
                     }`}
-                  title={voiceState.sceneTitle}
+                  title={`${voiceState.status === "preparing" ? t.playerVoicePreparing : t.playerVoiceSpeaking} slide ${voiceState.sceneIndex + 1}/${lesson.scenes.length}${voiceState.sceneTitle ? ` · ${voiceState.sceneTitle}` : ""}`}
                 >
                   {voiceState.status === "preparing" ? (
-                    <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                    <LoaderCircle className="h-3 w-3 animate-spin" />
                   ) : (
-                    <Volume2 className="h-3.5 w-3.5" />
+                    <Volume2 className="h-3 w-3" />
                   )}
-                  {voiceState.status === "preparing" ? t.playerVoicePreparing : t.playerVoiceSpeaking}{" "}
-                  slide{" "}
-                  {voiceState.sceneIndex + 1}/{lesson.scenes.length}
+                  <span className="tabular-nums">
+                    {voiceState.sceneIndex + 1}/{lesson.scenes.length}
+                  </span>
                 </span>
               ) : null}
             </div>
 
-            {/* Right actions: Export HTML/JSON/SRT, AI chat, Quiz, Flashcards */}
-            <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 shrink-0">
+            {/* Right actions: Export HTML/JSON/SRT, Quiz, Flashcards */}
+            <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-1.5 lg:flex-nowrap">
               {/* Export dropdown */}
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => setExportDropdownOpen((v) => !v)}
                   disabled={exporting}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-ink-600 bg-ink-900/60 px-3 py-2 text-xs font-semibold text-mist-200 transition-colors hover:bg-ink-800 hover:text-mist-50 disabled:pointer-events-none disabled:opacity-60"
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-ink-600 bg-ink-900/60 px-2.5 py-1.5 text-xs font-semibold text-mist-200 transition-colors hover:bg-ink-800 hover:text-mist-50 disabled:pointer-events-none disabled:opacity-60"
                 >
                   {exporting ? (
                     <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
                   ) : (
                     <Download className="h-3.5 w-3.5" />
                   )}
-                  <span>Xuất</span>
+                  <span>{t.playerExport}</span>
                   <ChevronDown className={`h-3 w-3 transition-transform ${exportDropdownOpen ? "rotate-180" : ""}`} />
                 </button>
                 {exportDropdownOpen && (
@@ -985,7 +1121,7 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
               </div>
               <Link
                 href={`/quiz?c=${encodeURIComponent(lesson.id)}`}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-gold-500/40 bg-gold-500/10 px-3 py-2 text-xs font-semibold text-gold-300 transition-colors hover:bg-gold-500/20"
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-gold-500/40 bg-gold-500/10 px-2.5 py-1.5 text-xs font-semibold text-gold-300 transition-colors hover:bg-gold-500/20"
                 title={t.playerQuizTitle}
               >
                 <HelpCircle className="h-3.5 w-3.5 text-gold-400" />
@@ -994,7 +1130,7 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
 
               <Link
                 href={`/flashcard?c=${encodeURIComponent(lesson.id)}`}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-brand-500/40 bg-brand-500/10 px-3 py-2 text-xs font-semibold text-brand-200 transition-colors hover:bg-brand-500/20"
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-brand-500/40 bg-brand-500/10 px-2.5 py-1.5 text-xs font-semibold text-brand-200 transition-colors hover:bg-brand-500/20"
                 title={t.playerFlashcardsTitle}
               >
                 <Sparkles className="h-3.5 w-3.5 text-brand-300" />
@@ -1024,50 +1160,75 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
           {/* The stage. `stage-fullscreen` is what turns this element
               into a letterboxed fullscreen player: the slide keeps its 16:9
               shape and is centred instead of stretching to the window. */}
-          <div ref={stageWrapRef} className="stage-fullscreen stage-fills relative lg:min-h-[16rem] lg:flex-1 lg:[container-type:size]">
+          <div
+            ref={stageWrapRef}
+            onMouseEnter={wakeStageControls}
+            onMouseMove={handleStageMouseMove}
+            onPointerDown={wakeStageControls}
+            onClick={handleStageClick}
+            onDoubleClick={handleStageDoubleClick}
+            onMouseLeave={() => {
+              lastMousePosRef.current = null;
+              if (stageIdleTimerRef.current !== null) {
+                window.clearTimeout(stageIdleTimerRef.current);
+              }
+              setStageHovered(false);
+            }}
+            onKeyDown={wakeStageControls}
+            className="stage-fullscreen stage-fills relative rounded-[var(--radius-panel)] sm:overflow-hidden lg:min-h-[16rem] lg:flex-1 lg:[container-type:size]"
+          >
             <GsapSlideStage
               lesson={lesson}
               timebase={timebase}
               activeScene={activeScene}
               narration={narration}
               playing={timebase.playing}
+              showSubtitles={showSubtitles}
+              playFeedback={playFeedback}
             />
 
-            {isFullscreen && lesson.scenes[activeScene] ? (
-              <FullscreenControls
-                timebase={timebase}
-                activeScene={lesson.scenes[activeScene]}
-                onExit={toggleFullscreen}
-              />
-            ) : null}
-          </div>
-
-          {/* YouTube-style transport + timeline: ScrubBar on top, TransportBar below */}
-          <div className="panel space-y-2.5 p-3 sm:p-4">
-            <ScrubBar lesson={lesson} timebase={timebase} loop={loop} />
-            <TransportBar
-              timebase={timebase}
-              loop={loop}
-              muted={timebase.muted}
-              onToggleLoop={() => {
-                setLoop((current) => {
-                  if (current.enabled) return { ...current, enabled: false };
-                  if (current.b > current.a) return { ...current, enabled: true };
-                  const now = timebase.timeRef.current;
-                  const a = Math.max(0, now - 3);
-                  const b = Math.min(tbDuration, now + 5);
-                  return { a, b, enabled: b > a };
-                });
-              }}
-              onSetPoint={setLoopPoint}
-              onClearLoop={clearLoop}
-              onToggleMute={timebase.toggleMute}
-              onFullscreen={toggleFullscreen}
-              onToggleHelp={() => setHelpOpen((value) => !value)}
-              onPrevScene={onPrevScene}
-              onNextScene={onNextScene}
-              currentSceneTitle={lesson.scenes[activeScene]?.title}
-            />
+            <div
+              data-stage-controls=""
+              className={`mt-2 sm:mt-0 sm:pointer-events-none sm:absolute sm:inset-x-0 sm:bottom-0 sm:z-30 sm:px-4 sm:pb-4 sm:transition-opacity sm:duration-200 sm:ease-out ${
+                stageHovered ? "sm:opacity-100" : "sm:opacity-0"
+              }`}
+            >
+              <div
+                className={`space-y-2 max-sm:rounded-xl max-sm:border max-sm:border-white/10 max-sm:bg-black/90 max-sm:p-2.5 max-sm:shadow-lg sm:space-y-2 sm:bg-transparent ${
+                  stageHovered ? "sm:pointer-events-auto" : "sm:pointer-events-none"
+                }`}
+              >
+                <ScrubBar lesson={lesson} timebase={timebase} loop={loop} compact />
+                <TransportBar
+                  timebase={timebase}
+                  loop={loop}
+                  muted={timebase.muted}
+                  onTogglePlay={handleTogglePlay}
+                  onToggleLoop={() => {
+                    setLoop((current) => {
+                      if (current.enabled) return { ...current, enabled: false };
+                      if (current.b > current.a) return { ...current, enabled: true };
+                      const now = timebase.timeRef.current;
+                      const a = Math.max(0, now - 3);
+                      const b = Math.min(tbDuration, now + 5);
+                      return { a, b, enabled: b > a };
+                    });
+                  }}
+                  onSetPoint={setLoopPoint}
+                  onClearLoop={clearLoop}
+                  onToggleMute={timebase.toggleMute}
+                  onFullscreen={toggleFullscreen}
+                  onToggleHelp={() => setHelpOpen((value) => !value)}
+                  onPrevScene={onPrevScene}
+                  onNextScene={onNextScene}
+                  currentSceneTitle={lesson.scenes[activeScene]?.title}
+                  showSubtitles={showSubtitles}
+                  onToggleSubtitles={() => setShowSubtitles((v) => !v)}
+                  overlay
+                  isFullscreen={isFullscreen}
+                />
+              </div>
+            </div>
           </div>
         </div>
 

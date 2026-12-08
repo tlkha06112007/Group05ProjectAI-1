@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import { cleanLatex } from "@/lib/lesson/inline";
+import { notesRequestNoImages } from "@/lib/format";
 import {
   TriangleAlert,
   CircleCheck,
@@ -36,6 +37,7 @@ import {
   Search,
   Globe,
   HelpCircle,
+  RotateCcw,
 } from "lucide-react";
 import {
   type QuizSettings,
@@ -103,12 +105,12 @@ const COPY = {
     notesLabel: "Focus & extra instructions",
     notesOptional: "(optional)",
     notesPlaceholder:
-      "e.g. Focus on formula W = Wd + Wt, teach in a straightforward way, emphasize elastic collisions, use a rollercoaster example…",
-    chipStraightforward: "⚡ Straightforward",
-    chipFormulas: "📐 Focus on formulas",
-    chipRealWorld: "🚗 Real-world examples",
-    chipBeginner: "👶 Beginner-friendly",
-    chipVisuals: "🖼️ Visual illustrations",
+      "e.g. Focus on formula intuition, straightforward tone, real-world rollercoaster examples…",
+    chipStraightforward: "Straightforward",
+    chipFormulas: "Focus on formulas",
+    chipRealWorld: "Real-world examples",
+    chipBeginner: "Beginner-friendly",
+    chipVisuals: "Visual illustrations",
     contextLabel: "Context:",
     contextDrop: "drop documents here, or",
     contextPick: "choose files",
@@ -157,7 +159,7 @@ const COPY = {
     advancedSettingsQuizAuto: "Auto",
     advancedSettingsQuizOff: "Off",
     libraryTitle: "On-device library",
-    libraryStorage: "stored in localStorage",
+    libraryStorage: "saved in this browser",
     libraryEmpty: "No AI lessons yet. Two sample lessons are ready in the player.",
     open: "Open",
     deleteItem: "Delete",
@@ -186,16 +188,16 @@ const COPY = {
     imageOn: "AI draws an illustration for each slide",
     imageOff: "Text only, no images",
     imageOnHint:
-      "The model writes an English description and the system asks an AI to draw it, crediting every picture. Turn it on for subjects that need pictures — biology, geography, history.",
+      "Best for biology, geography, and history slides that benefit from visuals.",
     imageOffHint:
-      "The lesson uses text, formulas, tables and charts only. Best for problem-solving lessons, where an illustration often adds nothing.",
+      "Text, formulas, tables, and charts only — ideal for math and coding.",
     pointerLegend: "Presenter pointer",
     pointerOn: "Show the pointer dot along with the narration",
     pointerOff: "No pointer",
     pointerOnHint:
-      "The dot follows each sentence as it is read, keeping the viewer's eye where the teaching is.",
+      "Highlights each spoken sentence with a moving dot on the slide.",
     pointerOffHint:
-      "The slide still reads the narration and highlights the words; only the dot is hidden.",
+      "Narration and captions stay active without the pointer dot.",
     pointerColor: "Pointer colour",
     colorAmber: "Amber",
     colorRed: "Red",
@@ -207,7 +209,7 @@ const COPY = {
     slideUnit: "slides",
     wordsPerSlide: "words/slide",
     lengthLongNote:
-      "A long deck builds a whole teaching session, so it takes longer to generate and costs a lot of agent turns — a 95-slide lesson can exhaust the CLI quota.",
+      "A long deck (60–95 slides) builds a full session, so generation takes longer and uses more AI turns.",
     styleLegend: "Presentation style",
     styleWithImages: "with images",
     styleTextOnly: "text only",
@@ -269,12 +271,12 @@ const COPY = {
     notesLabel: "Trọng tâm & yêu cầu thêm",
     notesOptional: "(tùy chọn)",
     notesPlaceholder:
-      "Ví dụ: Tập trung vào công thức W = Wđ + Wt, phong cách straightforward súc tích, đi sâu vào va chạm đàn hồi, ví dụ tàu lượn siêu tốc…",
-    chipStraightforward: "⚡ Thẳng thắn (Straightforward)",
-    chipFormulas: "📐 Nhấn mạnh công thức",
-    chipRealWorld: "🚗 Nhiều ví dụ thực tế",
-    chipBeginner: "👶 Dành cho người mới",
-    chipVisuals: "🖼️ Minh hoạ trực quan",
+      "Ví dụ: Tập trung vào bản chất công thức, trình bày súc tích, nhiều ví dụ thực tế…",
+    chipStraightforward: "Súc tích, trực diện",
+    chipFormulas: "Nhấn mạnh công thức",
+    chipRealWorld: "Ví dụ thực tế",
+    chipBeginner: "Dễ hiểu cho người mới",
+    chipVisuals: "Minh hoạ trực quan",
     contextLabel: "Ngữ cảnh:",
     contextDrop: "thả tài liệu vào đây, hoặc",
     contextPick: "chọn tệp",
@@ -323,7 +325,7 @@ const COPY = {
     advancedSettingsQuizAuto: "Tự động",
     advancedSettingsQuizOff: "Tắt",
     libraryTitle: "Thư viện trên máy",
-    libraryStorage: "lưu trong localStorage",
+    libraryStorage: "lưu trên trình duyệt này",
     libraryEmpty: "Chưa có bài giảng nào do AI tạo. Hai bài mẫu đã có sẵn trong trang trình phát.",
     open: "Mở",
     deleteItem: "Xoá",
@@ -351,14 +353,14 @@ const COPY = {
     imageOn: "AI vẽ ảnh minh hoạ cho mỗi slide",
     imageOff: "Chỉ chữ, không dùng ảnh",
     imageOnHint:
-      "Model tự viết mô tả tiếng Anh, hệ thống nhờ AI vẽ và ghi nguồn dưới mỗi tấm. Bật cho bài cần hình như sinh học, địa lí, lịch sử.",
+      "Hợp cho môn sinh học, địa lí, lịch sử hoặc bài cần hình trực quan.",
     imageOffHint:
-      "Bài giảng chỉ dùng chữ, công thức, bảng và biểu đồ. Hợp với bài toán–tính toán, nơi ảnh minh hoạ thường không liên quan.",
+      "Chỉ dùng chữ, công thức, bảng và biểu đồ — gọn nhất cho toán và lập trình.",
     pointerLegend: "Con trỏ giảng",
     pointerOn: "Hiện chấm con trỏ theo lời giảng",
     pointerOff: "Tắt con trỏ",
-    pointerOnHint: "Chấm tròn đi theo từng câu đọc, giữ mắt người xem đúng chỗ đang giảng.",
-    pointerOffHint: "Slide vẫn đọc lời giảng và tô chữ, chỉ không hiện chấm tròn.",
+    pointerOnHint: "Chấm sáng tự động di chuyển theo từng câu đang đọc trên slide.",
+    pointerOffHint: "Vẫn đọc lời giảng và chạy chữ, chỉ ẩn chấm tròn.",
     pointerColor: "Con trỏ màu",
     colorAmber: "Vàng",
     colorRed: "Đỏ",
@@ -370,7 +372,7 @@ const COPY = {
     slideUnit: "slide",
     wordsPerSlide: "từ/slide",
     lengthLongNote:
-      "Bản dài dựng cả một buổi giảng nên thời gian chờ sẽ lâu hơn bài ngắn, và tốn rất nhiều lượt agent — một bài 95 slide có thể hết hạn mức của CLI.",
+      "Bản dài (60–95 slide) dựng cả một buổi giảng nên thời gian chờ sẽ lâu hơn và tiêu tốn nhiều lượt AI hơn.",
     styleLegend: "Kiểu thuyết trình",
     styleWithImages: "có ảnh thật",
     styleTextOnly: "chỉ chữ",
@@ -533,11 +535,7 @@ function MotionPicker({
   const hidden = Math.max(0, SLIDE_MOTIONS.length - TOP_MOTIONS);
   return (
     <div>
-      <p className="label flex items-center gap-1.5">
-        <SlidersHorizontal className="h-3.5 w-3.5 text-mist-400" />
-        {t.motionLabel}
-      </p>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {visible.map((id) => {
           const selected = value === id;
           return (
@@ -546,16 +544,16 @@ function MotionPicker({
               type="button"
               onClick={() => onChange(id)}
               aria-pressed={selected}
-              className={`min-w-[4.5rem] flex-1 rounded-xl border p-1.5 transition-colors ${
+              className={`flex items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors ${
                 selected
                   ? "border-brand-500 bg-brand-500/15 text-brand-100"
-                  : "border-ink-700 hover:border-brand-700 hover:text-mist-100"
+                  : "border-ink-700/80 bg-ink-950/35 hover:border-brand-700 hover:text-mist-100"
               }`}
             >
-              <span className="mq-stage" aria-hidden="true">
+              <span className="mq-stage h-7 w-7 shrink-0" aria-hidden="true">
                 <span className={`mq-dot mq-${id}`} />
               </span>
-              <span className="mt-1 block text-center text-[11px] font-medium">
+              <span className="min-w-0 truncate text-xs font-medium">
                 {names[id] ?? id}
               </span>
             </button>
@@ -567,7 +565,7 @@ function MotionPicker({
           type="button"
           onClick={() => setExpanded((open) => !open)}
           aria-expanded={expanded}
-          className="mt-1.5 inline-flex items-center gap-1 text-xs text-brand-200 hover:text-brand-100"
+          className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-brand-300 hover:text-brand-200"
         >
           {expanded ? t.motionLess : t.motionMore.replace("{count}", String(hidden))}
           {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -621,13 +619,8 @@ export function StudioPanel() {
   // The voice is chosen here rather than in the player, because picking a voice
   // by name is a guess and picking one by ear is not. See VoiceChooser.
   const [voice, setVoice] = useState("");
-  // Illustrations. Seeded from the chosen style rather than from `true`, because
-  // "minimalist" and "visual story" disagree about pictures and the style is the
-  // setting that says which of the two this is. Changing the style resets this;
-  // the two controls are a starting point, and the switch stays adjustable after.
-  const [useImages, setUseImages] = useState(
-    PRESENTATION_STYLES.find((item) => item.id === DEFAULT_PRESENTATION_STYLE)?.images ?? true,
-  );
+  // Illustrations default to off; users can enable them in Advanced Options.
+  const [useImages, setUseImages] = useState(false);
   // Explicit language must be picked before choosing a narration voice so a
   // lesson never mismatches text language and speech voice.
   const [language, setLanguage] = useState("");
@@ -659,13 +652,9 @@ export function StudioPanel() {
   const chooseStyle = useCallback((style: PresentationStyle) => {
     setStyleId(style.id);
     setTheme(style.theme);
-    setUseImages(style.images);
   }, []);
 
-  const defaultImages = useMemo(
-    () => PRESENTATION_STYLES.find((item) => item.id === DEFAULT_PRESENTATION_STYLE)?.images ?? true,
-    [],
-  );
+  const defaultImages = false;
 
   const settingsLoadedRef = useRef(false);
 
@@ -675,6 +664,7 @@ export function StudioPanel() {
       const raw = localStorage.getItem("edusgpt.studio-settings.v1");
       if (raw) {
         const parsed = JSON.parse(raw) as {
+          version?: number;
           styleId?: string;
           lessonLength?: LessonLengthId;
           theme?: SlideTheme;
@@ -706,7 +696,7 @@ export function StudioPanel() {
         if (parsed.motion && typeof parsed.motion === "string") {
           setMotion(parsed.motion);
         }
-        if (typeof parsed.useImages === "boolean") {
+        if ((parsed.version ?? 1) >= 2 && typeof parsed.useImages === "boolean") {
           setUseImages(parsed.useImages);
         }
         if (isLessonLanguage(parsed.language)) {
@@ -747,6 +737,7 @@ export function StudioPanel() {
     if (!settingsLoadedRef.current) return;
     try {
       const payload = {
+        version: 2,
         styleId,
         lessonLength,
         theme,
@@ -851,15 +842,25 @@ export function StudioPanel() {
   // The final lesson arrives on the stream's `done` event; mirror it into the
   // panel so the preview/save/open buttons light up.
   const finishedLesson = stream.progress.lesson;
+  const savedFinishedIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (!finishedLesson) return;
     setLesson(finishedLesson);
+    if (savedFinishedIdRef.current === finishedLesson.id) return;
+    savedFinishedIdRef.current = finishedLesson.id;
 
-    // Persist straight away. Without this the lesson only ever existed in this
-    // tab: opening it sent the player to /api/courses, found nothing, and fell
-    // back to the sample — so a Python lesson came back as Newton's law.
+    // Wait briefly so GenerationTimeline's single-flight saveRunToLibrary completes first
+    // if active, or verify/persist cleanly so opening the player never misses.
     void (async () => {
       try {
+        const checkRes = await fetch(`/api/courses?id=${encodeURIComponent(finishedLesson.id)}`, {
+          cache: "no-store",
+        });
+        if (checkRes.ok) {
+          setStored(loadStoredLessons());
+          setSavedId(finishedLesson.id);
+          return;
+        }
         const response = await fetch("/api/courses", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -874,7 +875,7 @@ export function StudioPanel() {
         setNotice(t.noticeLocal);
       }
     })();
-  }, [finishedLesson, t]);
+  }, [finishedLesson, stream.progress.log, t]);
   const streamError = stream.progress.error;
 
   useEffect(() => {
@@ -905,6 +906,7 @@ export function StudioPanel() {
     }
     setError(null);
     setSavedId(null);
+    savedFinishedIdRef.current = null;
 
     // Streamed: the outline shows up in seconds, then each scene lands in turn.
     // Subject and level are deliberately left out — the model reads them off the
@@ -923,7 +925,7 @@ export function StudioPanel() {
       pattern,
       motion,
       voice,
-      useImages,
+      useImages: notesRequestNoImages(notes) ? false : useImages,
       showPointer,
       pointerColor,
       style: styleId,
@@ -1156,7 +1158,7 @@ export function StudioPanel() {
                 void generate();
               }
             }}
-            rows={3}
+            rows={2}
             className="field resize-y font-sans text-base sm:text-lg"
             placeholder={t.topicPlaceholder}
           />
@@ -1183,8 +1185,8 @@ export function StudioPanel() {
             id="notes"
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
-            rows={2}
-            className="field resize-y font-sans text-xs sm:text-sm"
+            rows={1}
+            className="field min-h-[2.65rem] resize-y font-sans text-xs sm:text-sm"
             placeholder={t.notesPlaceholder}
           />
           {/* Quick chips */}
@@ -1216,35 +1218,20 @@ export function StudioPanel() {
                 key={chip.label}
                 type="button"
                 onClick={() => appendNote(chip.text)}
-                className="inline-flex items-center rounded-lg border border-ink-700/80 bg-ink-900/60 px-2 py-1 text-[11px] font-medium text-mist-300 transition-colors hover:border-brand-500/50 hover:bg-brand-500/10 hover:text-mist-100 active:scale-[0.98]"
+                className="inline-flex items-center gap-1 rounded-lg border border-ink-700/80 bg-ink-900/60 px-2.5 py-1 text-[11px] font-medium text-mist-300 transition-colors hover:border-brand-500/50 hover:bg-brand-500/10 hover:text-mist-100 active:scale-[0.98]"
               >
-                {chip.label}
+                <span className="text-brand-400">+</span>
+                <span>{chip.label}</span>
               </button>
             ))}
           </div>
-        </div>
-
-        <div className="flex items-center justify-between text-xs text-mist-400">
-          <span className="inline-flex items-center gap-1.5 text-mist-400">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            {t.settingsAutoSaved}
-          </span>
-          {hasCustomSettings ? (
-            <button
-              type="button"
-              onClick={resetToDefaults}
-              className="text-xs text-mist-400 hover:text-mist-200 underline underline-offset-2 transition-colors"
-            >
-              {t.resetSettings}
-            </button>
-          ) : null}
         </div>
 
         <div>
           <StylePicker value={styleId} onChange={chooseStyle} />
         </div>
 
-        <div className="pt-3 sm:pt-4">
+        <div>
           <LengthPicker value={lessonLength} onChange={setLessonLength} />
         </div>
 
@@ -1381,9 +1368,6 @@ export function StudioPanel() {
                     </span>
                   </div>
                 </div>
-                <p className="text-xs text-mist-400 mt-0.5 truncate">
-                  {t.advancedSettingsSubtitle}
-                </p>
               </div>
             </div>
             <div className="flex items-center gap-1.5 text-xs font-semibold text-brand-300 shrink-0 ml-3">
@@ -1397,66 +1381,58 @@ export function StudioPanel() {
           </button>
 
           {showAdvanced && (
-            <div className="p-4 sm:p-5 pt-3 space-y-5 border-t border-ink-800/80">
+            <div className="p-4 sm:p-5 pt-4 space-y-4 border-t border-ink-800/80">
               {/* 1. Quiz Settings */}
-              <div>
-                <p className="label mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-mist-300">
-                  <HelpCircle className="h-3.5 w-3.5 text-brand-400" />
-                  {t.advancedSectionQuiz}
-                </p>
-                <div className="rounded-xl border border-ink-700/80 bg-ink-850/60 p-3.5">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-500/15 text-brand-400 border border-brand-500/20">
-                        <HelpCircle className="h-5 w-5" />
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-700/80 bg-ink-950/35 px-3.5 py-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-500/12 text-brand-400 border border-brand-500/20">
+                    <HelpCircle className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-mist-100">
+                        {t.advancedSectionQuiz}
                       </span>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-semibold text-mist-100">
-                            {t.quizSettingsTitle}
-                          </span>
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold tracking-wide ${
-                              quizSettings.enabled
-                                ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/25"
-                                : "bg-ink-700/60 text-mist-400"
-                            }`}
-                          >
-                            {quizSettings.enabled
-                              ? lang === "vi"
-                                ? "Đang bật"
-                                : "Enabled"
-                              : lang === "vi"
-                                ? "Đã tắt"
-                                : "Disabled"}
-                          </span>
-                        </div>
-                        <p className="text-xs text-mist-400 mt-0.5">
-                          {quizSettings.enabled
-                            ? quizSettings.mode === "auto"
-                              ? lang === "vi"
-                                ? `Tự động tối ưu (~${calculateOptimalQuizPlan(sceneCount, quizSettings).totalQuestions} câu hỏi theo ${sceneCount} slide)`
-                                : `Auto-optimal (~${calculateOptimalQuizPlan(sceneCount, quizSettings).totalQuestions} questions for ${sceneCount} slides)`
-                              : lang === "vi"
-                                ? `Tùy chỉnh: ${quizSettings.minQuestions} - ${quizSettings.maxQuestions} câu (${quizSettings.checkpointSize} câu/chặng)`
-                                : `Custom: ${quizSettings.minQuestions} - ${quizSettings.maxQuestions} questions (${quizSettings.checkpointSize} /checkpoint)`
-                            : lang === "vi"
-                              ? "Không tạo câu hỏi trắc nghiệm trong bài giảng"
-                              : "No quiz generated for this lesson"}
-                        </p>
-                      </div>
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold tracking-wide ${
+                          quizSettings.enabled
+                            ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/25"
+                            : "bg-ink-700/60 text-mist-400"
+                        }`}
+                      >
+                        {quizSettings.enabled
+                          ? lang === "vi"
+                            ? "Đang bật"
+                            : "Enabled"
+                          : lang === "vi"
+                            ? "Đã tắt"
+                            : "Disabled"}
+                      </span>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setQuizModalOpen(true)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-ink-700 bg-ink-800 hover:bg-ink-750 text-xs font-semibold text-mist-200 hover:text-white transition-all shadow-sm"
-                    >
-                      <SlidersHorizontal className="h-3.5 w-3.5 text-brand-400" />
-                      <span>{t.quizSettingsButton}</span>
-                    </button>
+                    <p className="text-xs text-mist-400 mt-0.5">
+                      {quizSettings.enabled
+                        ? quizSettings.mode === "auto"
+                          ? lang === "vi"
+                            ? `Tự động tối ưu (~${calculateOptimalQuizPlan(sceneCount, quizSettings).totalQuestions} câu / ${sceneCount} slide)`
+                            : `Auto-optimal (~${calculateOptimalQuizPlan(sceneCount, quizSettings).totalQuestions} questions / ${sceneCount} slides)`
+                          : lang === "vi"
+                            ? `Tùy chỉnh: ${quizSettings.minQuestions}–${quizSettings.maxQuestions} câu (${quizSettings.checkpointSize} câu/chặng)`
+                            : `Custom: ${quizSettings.minQuestions}–${quizSettings.maxQuestions} questions (${quizSettings.checkpointSize}/checkpoint)`
+                        : lang === "vi"
+                          ? "Không tạo câu hỏi trắc nghiệm trong bài giảng"
+                          : "No quiz generated for this lesson"}
+                    </p>
                   </div>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => setQuizModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-ink-700 bg-ink-800 hover:bg-ink-750 text-xs font-semibold text-mist-200 hover:text-white transition-all shadow-sm shrink-0"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-brand-400" />
+                  <span>{t.quizSettingsButton}</span>
+                </button>
               </div>
 
               {/* 2. Theme & Pattern */}
@@ -1550,32 +1526,51 @@ export function StudioPanel() {
           sceneCount={sceneCount}
         />
 
-        <div className="flex flex-wrap items-center gap-4 pt-2">
-          <button
-            type="button"
-            data-tour="studio-submit"
-            onClick={() => void generate()}
-            className="inline-flex select-none items-center justify-center gap-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-ember-500 hover:from-amber-400 hover:to-orange-400 text-white font-bold px-7 py-3 text-base shadow-xl shadow-orange-500/25 active:scale-95 transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-45"
-            disabled={busy || !status?.configured || !topic.trim() || !isLessonLanguage(language)}
-          >
-            {busy ? (
-              <LoaderCircle className="h-5 w-5 animate-spin" />
-            ) : (
-              <WandSparkles className="h-5 w-5" />
-            )}
-            {busy ? t.creating : t.createLesson}
-          </button>
-          {busy ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-4">
             <button
               type="button"
-              onClick={cancel}
-              className="inline-flex select-none items-center justify-center gap-2 rounded-xl border border-ember-500/40 bg-ember-500/10 hover:bg-ember-500/20 text-ember-300 hover:text-ember-200 font-semibold px-5 py-3 text-sm transition-all duration-150 active:scale-95 cursor-pointer shadow-sm"
+              data-tour="studio-submit"
+              onClick={() => void generate()}
+              className="inline-flex select-none items-center justify-center gap-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-ember-500 hover:from-amber-400 hover:to-orange-400 text-white font-bold px-7 py-3 text-base shadow-xl shadow-orange-500/25 active:scale-95 transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-45"
+              disabled={busy || !status?.configured || !topic.trim() || !isLessonLanguage(language)}
             >
-              <CircleX className="h-4 w-4 text-ember-400" />
-              {t.cancelCreation}
+              {busy ? (
+                <LoaderCircle className="h-5 w-5 animate-spin" />
+              ) : (
+                <WandSparkles className="h-5 w-5" />
+              )}
+              {busy ? t.creating : t.createLesson}
             </button>
-          ) : null}
-          <span className="text-sm font-medium text-mist-400">{t.createHint}</span>
+            {busy ? (
+              <button
+                type="button"
+                onClick={cancel}
+                className="inline-flex select-none items-center justify-center gap-2 rounded-xl border border-ember-500/40 bg-ember-500/10 hover:bg-ember-500/20 text-ember-300 hover:text-ember-200 font-semibold px-5 py-3 text-sm transition-all duration-150 active:scale-95 cursor-pointer shadow-sm"
+              >
+                <CircleX className="h-4 w-4 text-ember-400" />
+                {t.cancelCreation}
+              </button>
+            ) : null}
+            <span className="text-xs sm:text-sm font-medium text-mist-400">{t.createHint}</span>
+          </div>
+
+          <div className="flex items-center gap-3 text-xs text-mist-400">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              {t.settingsAutoSaved}
+            </span>
+            {hasCustomSettings ? (
+              <button
+                type="button"
+                onClick={resetToDefaults}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/45 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-700 shadow-xs transition-all hover:border-amber-400/70 hover:bg-amber-500/25 active:scale-95 dark:text-amber-300"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                {t.resetSettings}
+              </button>
+            ) : null}
+          </div>
         </div>
 
         {busy || stream.progress.steps.length > 0 || streamError ? (
@@ -1723,7 +1718,7 @@ export function StudioPanel() {
         </section>
       ) : null}
 
-      <section className="panel p-5">
+      <section className="panel p-4 sm:px-5">
         <div className="flex items-center justify-between gap-3">
           <h2 className="flex items-center gap-2 text-sm font-semibold text-mist-100">
             <FolderOpen className="h-4 w-4 text-brand-300" />
@@ -1733,7 +1728,7 @@ export function StudioPanel() {
         </div>
 
         {stored.length === 0 ? (
-          <p className="mt-3 text-sm text-mist-400">{t.libraryEmpty}</p>
+          <p className="mt-1.5 text-xs text-mist-400">{t.libraryEmpty}</p>
         ) : (
           <ul className="mt-3 space-y-2">
             {stored.map((item) => (
@@ -2123,6 +2118,37 @@ function VoiceChooser({
  * The server enforces it, not this component — see `useImages` in the generation
  * route. The switch only says which way to aim.
  */
+/**
+ * Track + sliding knob driven by React `checked` state so the nested knob moves
+ * smoothly (CSS `peer-checked:` only targets siblings, not grandchildren), while
+ * the hidden checkbox retains keyboard focus via `peer-focus-visible`.
+ *
+ * Uses a single `h-5 w-9` pill with `ring-1` (uniform 1px outer frame drawn on
+ * the same rounded path) and an `absolute top-[3px] left-[3px]` knob so top,
+ * bottom, and end clearances stay symmetric at 3px with no nested-box subpixel
+ * clipping.
+ */
+function SwitchPill({ checked }: { checked: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 rounded-full transition-colors duration-200 ease-out peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-400 ${
+        checked
+          ? "bg-brand-500 ring-1 ring-ink-500"
+          : "bg-ink-800 ring-1 ring-ink-600"
+      }`}
+    >
+      <span
+        className={`absolute top-[3px] left-[3px] h-3.5 w-3.5 rounded-full transition-all duration-200 ease-out ${
+          checked
+            ? "translate-x-4 bg-white shadow-sm"
+            : "translate-x-0 bg-mist-300"
+        }`}
+      />
+    </span>
+  );
+}
+
 function ImageModeToggle({
   value,
   onChange,
@@ -2132,37 +2158,26 @@ function ImageModeToggle({
 }) {
   const t = useCopy(COPY);
   return (
-    <fieldset className="rounded-xl border border-ink-700 bg-ink-900/60 p-3">
-      <legend className="flex items-center gap-1.5 px-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-mist-500">
-        <ImageIcon className="h-3 w-3" />
-        {t.imageLegend}
-      </legend>
-      <label className="mt-1 flex cursor-pointer items-start gap-3">
+    <div className="rounded-xl border border-ink-700/80 bg-ink-950/35 p-3">
+      <label className="flex cursor-pointer items-start gap-3">
         <input
           type="checkbox"
           checked={value}
           onChange={(event) => onChange(event.target.checked)}
           className="peer sr-only"
         />
-        {/* The track. `peer-checked` drives it from the real input, so the switch
-            is keyboard- and screen-reader-operable without a div pretending to
-            be a control. */}
-        <span
-          aria-hidden="true"
-          className="mt-0.5 flex h-6 w-11 shrink-0 items-center rounded-full border border-ink-600 bg-ink-800 p-0.5 transition-colors peer-checked:border-brand-500 peer-checked:bg-brand-500/30 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-400"
-        >
-          <span className="h-4 w-4 rounded-full bg-mist-300 transition-transform peer-checked:translate-x-5 peer-checked:bg-brand-300" />
-        </span>
+        <SwitchPill checked={value} />
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold text-mist-100">
-            {value ? t.imageOn : t.imageOff}
+          <span className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-mist-100">
+            <ImageIcon className="h-3.5 w-3.5 shrink-0 text-mist-400" />
+            <span>{value ? t.imageOn : t.imageOff}</span>
           </span>
-          <span className="mt-0.5 block text-xs leading-relaxed text-mist-400">
+          <span className="mt-1 block text-xs leading-relaxed text-mist-400">
             {value ? t.imageOnHint : t.imageOffHint}
           </span>
         </span>
       </label>
-    </fieldset>
+    </div>
   );
 }
 
@@ -2197,35 +2212,27 @@ function PointerModeToggle({
 }) {
   const t = useCopy(COPY);
   return (
-    <fieldset className="rounded-xl border border-ink-700 bg-ink-900/60 p-3">
-      <legend className="flex items-center gap-1.5 px-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-mist-500">
-        <MousePointerClick className="h-3 w-3" />
-        {t.pointerLegend}
-      </legend>
-      <label className="mt-1 flex cursor-pointer items-start gap-3">
+    <div className="rounded-xl border border-ink-700/80 bg-ink-950/35 p-3">
+      <label className="flex cursor-pointer items-start gap-3">
         <input
           type="checkbox"
           checked={visible}
           onChange={(event) => onToggle(event.target.checked)}
           className="peer sr-only"
         />
-        <span
-          aria-hidden="true"
-          className="mt-0.5 flex h-6 w-11 shrink-0 items-center rounded-full border border-ink-600 bg-ink-800 p-0.5 transition-colors peer-checked:border-brand-500 peer-checked:bg-brand-500/30 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-400"
-        >
-          <span className="h-4 w-4 rounded-full bg-mist-300 transition-transform peer-checked:translate-x-5 peer-checked:bg-brand-300" />
-        </span>
+        <SwitchPill checked={visible} />
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold text-mist-100">
-            {visible ? t.pointerOn : t.pointerOff}
+          <span className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-mist-100">
+            <MousePointerClick className="h-3.5 w-3.5 shrink-0 text-mist-400" />
+            <span>{visible ? t.pointerOn : t.pointerOff}</span>
           </span>
-          <span className="mt-0.5 block text-xs leading-relaxed text-mist-400">
+          <span className="mt-1 block text-xs leading-relaxed text-mist-400">
             {visible ? t.pointerOnHint : t.pointerOffHint}
           </span>
         </span>
       </label>
       {visible ? (
-        <span className="mt-2.5 flex flex-wrap items-center gap-2 pl-14">
+        <span className="mt-2.5 flex flex-wrap items-center gap-2 pl-12">
           {POINTER_COLORS.map((option) => {
             const active = color.toLowerCase() === option.hex;
             return (
@@ -2237,7 +2244,7 @@ function PointerModeToggle({
                 aria-label={`${t.pointerColor} ${t[option.label]}`}
                 aria-pressed={active}
                 style={{ backgroundColor: option.hex }}
-                className={`h-6 w-6 rounded-full border-2 transition-transform ${
+                className={`h-5 w-5 rounded-full border-2 transition-transform ${
                   active
                     ? "scale-110 border-mist-50"
                     : "border-transparent hover:scale-105"
@@ -2247,7 +2254,7 @@ function PointerModeToggle({
           })}
         </span>
       ) : null}
-    </fieldset>
+    </div>
   );
 }
 
@@ -2286,11 +2293,11 @@ function LengthPicker({
   const lang = useLang();
   return (
     <div>
-      <p className="label flex items-center gap-2 text-xs sm:text-sm font-bold uppercase tracking-[0.14em] text-mist-300">
-        <Timer className="h-4 w-4 text-brand-300" />
+      <p className="label mb-1.5 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-mist-300">
+        <Timer className="h-3.5 w-3.5 text-brand-300" />
         {t.lengthLabel}
       </p>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
         {LESSON_LENGTHS.map((preset) => {
           const active = preset.id === value;
           return (
@@ -2299,33 +2306,34 @@ function LengthPicker({
               type="button"
               onClick={() => onChange(preset.id)}
               aria-pressed={active}
-              className={`rounded-xl border p-3.5 text-left transition-all ${
+              className={`rounded-xl border px-3.5 py-3 text-left transition-all ${
                 active
                   ? "border-brand-500 bg-brand-500/18 shadow-sm ring-1 ring-brand-500/40"
-                  : "border-ink-700 hover:border-ink-500 hover:bg-ink-800/70"
+                  : "border-ink-700/80 bg-ink-950/35 hover:border-ink-500 hover:bg-ink-800/60"
               }`}
             >
-              <span
-                className={`block text-base sm:text-lg font-bold ${active ? "text-brand-100" : "text-mist-100"}`}
-              >
-                {lang === "vi" ? preset.label : preset.labelEn}
-                <span className="ml-2 font-semibold text-xs sm:text-sm text-mist-300">
+              <span className="flex flex-wrap items-baseline gap-2">
+                <span className={`text-sm sm:text-base font-bold ${active ? "text-brand-100" : "text-mist-100"}`}>
+                  {lang === "vi" ? preset.label : preset.labelEn}
+                </span>
+                <span className="text-xs font-semibold text-mist-300">
                   {lang === "vi" ? preset.caption : preset.captionEn}
                 </span>
               </span>
-              <span className="mt-1 block text-xs sm:text-sm font-medium text-mist-300">
+              <span className="mt-1 block text-xs text-mist-400">
                 {preset.scenes[0]}–{preset.scenes[1]} {t.slideUnit} ·{" "}
                 {preset.wordsPerScene[0]}–{preset.wordsPerScene[1]} {t.wordsPerSlide}
               </span>
-              {preset.id === "long" ? (
-                <span className="mt-2 block text-xs leading-relaxed text-amber-700 dark:text-amber-300 font-medium">
-                  {t.lengthLongNote}
-                </span>
-              ) : null}
             </button>
           );
         })}
       </div>
+      {value === "long" ? (
+        <p className="mt-2 flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/[0.07] px-3 py-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+          <TriangleAlert className="h-3.5 w-3.5 shrink-0" />
+          <span>{t.lengthLongNote}</span>
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -2372,7 +2380,7 @@ function StyleLayoutPreview({ styleId, palette }: {
   return (
     <span
       aria-hidden="true"
-      className="block h-24 w-full space-y-1.5 overflow-hidden rounded-lg border border-ink-700/60 p-2"
+      className="block h-16 w-full space-y-1 overflow-hidden rounded-lg border border-ink-700/60 p-1.5"
       style={{ background: palette.bg }}
     >
       {styleId === "minimalist" ? (
@@ -2429,12 +2437,12 @@ function StylePicker({
   const t = useCopy(COPY);
   const lang = useLang();
   return (
-    <fieldset className="rounded-xl border border-ink-700 bg-ink-900/60 p-4">
-      <legend className="flex items-center gap-2 px-1 text-xs font-bold uppercase tracking-[0.14em] text-mist-300">
-        <Presentation className="h-4 w-4 text-brand-300" />
+    <div>
+      <p className="label mb-1.5 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-mist-300">
+        <Presentation className="h-3.5 w-3.5 text-brand-300" />
         {t.styleLegend}
-      </legend>
-      <div className="mt-2 grid gap-2.5 sm:grid-cols-2">
+      </p>
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
         {PRESENTATION_STYLES.map((style) => {
           const selected = style.id === value;
           const preset = resolveSlideTheme(style.theme);
@@ -2444,30 +2452,29 @@ function StylePicker({
               type="button"
               onClick={() => onChange(style)}
               aria-pressed={selected}
-              className={`rounded-xl border p-3 text-left transition-all ${
+              className={`flex flex-col rounded-xl border p-2.5 text-left transition-all ${
                 selected
                   ? "border-brand-500 bg-brand-500/18 shadow-sm ring-1 ring-brand-500/40"
-                  : "border-ink-700 hover:border-ink-500 hover:bg-ink-800/60"
+                  : "border-ink-700/80 bg-ink-950/35 hover:border-ink-500 hover:bg-ink-800/60"
               }`}
             >
-              <span className="block">
-                <StyleLayoutPreview styleId={style.id} palette={preset.palette} />
-                <span className="mt-2 block truncate text-sm font-bold text-mist-100">
+              <StyleLayoutPreview styleId={style.id} palette={preset.palette} />
+              <span className="mt-2 flex items-center justify-between gap-1.5">
+                <span className={`truncate text-xs sm:text-sm font-bold ${selected ? "text-brand-100" : "text-mist-100"}`}>
                   {style.label}
                 </span>
               </span>
-              <span className="mt-1.5 block text-xs leading-relaxed text-mist-300">
+              <span className="mt-1 line-clamp-2 text-[11px] leading-snug text-mist-300">
                 {lang === "vi" ? style.hint : style.hintEn}
               </span>
-              <span className="mt-1.5 block text-xs font-medium text-mist-400">
-                {style.images ? t.styleWithImages : t.styleTextOnly} ·{" "}
-                {style.theme === "midnight" ? t.paperDark : t.paperLight}
+              <span className="mt-auto pt-1.5 block text-[10px] font-medium text-mist-400">
+                {style.images ? t.styleWithImages : t.styleTextOnly}
               </span>
             </button>
           );
         })}
       </div>
-    </fieldset>
+    </div>
   );
 }
 

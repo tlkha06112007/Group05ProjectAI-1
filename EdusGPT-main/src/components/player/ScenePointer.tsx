@@ -3,11 +3,15 @@
 import { useEffect, useRef, type RefObject } from "react";
 import {
   alignSentences,
-  splitSentences,
   type AlignedSentence,
   type NarrationChannel,
 } from "@/lib/karaoke";
-import { scoreCandidates, splitGrammaticalSentences, type PointerCandidate } from "@/lib/pointer-match";
+import {
+  mapSliceToSentenceIndex,
+  scoreCandidates,
+  splitGrammaticalSentences,
+  type PointerCandidate,
+} from "@/lib/pointer-match";
 import type { Lesson } from "@/lib/lesson/types";
 
 /**
@@ -44,8 +48,20 @@ export function ScenePointer({
   const ringRef = useRef<HTMLDivElement>(null);
   const pingRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef("");
-  const heldRef = useRef<{ scene: number; target: string } | null>(null);
-  const alignedRef = useRef<{ key: string; sentences: AlignedSentence[]; fullSentences: string[] } | null>(null);
+  const heldRef = useRef<{
+    scene: number;
+    sentence: number;
+    slice: number;
+    target: string;
+    firstSliceForTarget: number;
+  } | null>(null);
+  const posRef = useRef<{ dotX: number; dotY: number; ringX: number; ringY: number; ringW: number; ringH: number } | null>(null);
+  const alignedRef = useRef<{
+    key: string;
+    sentences: AlignedSentence[];
+    sliceTexts: string[];
+    fullSentences: string[];
+  } | null>(null);
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
 
@@ -95,6 +111,8 @@ export function ScenePointer({
       const hide = () => {
         if (stateRef.current !== "hidden") {
           stateRef.current = "hidden";
+          heldRef.current = null;
+          posRef.current = null;
           dot.style.opacity = "0";
           ring.style.opacity = "0";
           ping?.classList.remove("scene-pointer-ping-on");
@@ -117,12 +135,18 @@ export function ScenePointer({
 
       const narration = deckScene.narration;
       const marks = channel.words.get(live.sceneIndex) ?? [];
-      const cacheKey = `${deckScene.id}:${narration.length}:${marks.length}`;
+      const cacheKey = `${deckScene.id}:${narration.length}:${marks.length}:${channel.wordsVersion ?? 0}`;
       let aligned = alignedRef.current;
       if (!aligned || aligned.key !== cacheKey) {
+        const estimatedAudioSeconds =
+          marks.length > 0
+            ? marks[marks.length - 1].end
+            : Math.max(1.5, narration.split(/\s+/).filter(Boolean).length / 3.2);
+        const sentences = alignSentences(narration, marks, estimatedAudioSeconds);
         aligned = {
           key: cacheKey,
-          sentences: alignSentences(narration, marks),
+          sentences,
+          sliceTexts: sentences.map((s) => s.text),
           fullSentences: splitGrammaticalSentences(narration),
         };
         alignedRef.current = aligned;
@@ -140,25 +164,29 @@ export function ScenePointer({
           if (start <= live.time) chosen = i;
           else break;
         }
-        if (chosen !== -1) sentence = chosen;
-      }
-
-      // Map caption slice to its parent full grammatical sentence
-      const sliceText = sentences[sentence]?.text ?? splitSentences(narration)[sentence] ?? narration;
-      let fullSentenceIndex = 0;
-      if (fullSentences.length > 1) {
-        const trimmedSlice = sliceText.trim();
-        const foundIdx = fullSentences.findIndex((full) => full.includes(trimmedSlice));
-        if (foundIdx !== -1) {
-          fullSentenceIndex = foundIdx;
+        if (chosen !== -1) {
+          sentence = chosen;
         } else {
-          fullSentenceIndex = Math.min(
-            fullSentences.length - 1,
-            Math.floor((sentence / Math.max(1, sentences.length)) * fullSentences.length),
+          const fallbackSpan =
+            marks.length > 0 && marks[marks.length - 1].end > 0
+              ? marks[marks.length - 1].end
+              : Math.max(1.5, narration.split(/\s+/).filter(Boolean).length / 3.2);
+          sentence = Math.min(
+            sentences.length - 1,
+            Math.max(0, Math.floor((live.time / fallbackSpan) * sentences.length)),
           );
         }
       }
+
+      // Map caption slice monotonically to its parent grammatical sentence
+      const fullSentenceIndex = mapSliceToSentenceIndex(
+        aligned.sliceTexts,
+        fullSentences,
+        narration,
+        sentence,
+      );
       const fullSentenceText = fullSentences[fullSentenceIndex] ?? narration;
+      const sliceText = aligned.sliceTexts[sentence] ?? fullSentenceText;
 
       // Single-scene surfaces (classroom, premiere) paint slide 0
       const domIndex = scene ? 0 : live.sceneIndex;
@@ -168,36 +196,66 @@ export function ScenePointer({
         return;
       }
 
-      // AI-generated cue for this full sentence
-      const cue = deckScene.pointer?.[fullSentenceIndex] ?? deckScene.pointer?.[Math.min(fullSentenceIndex, (deckScene.pointer?.length ?? 1) - 1)];
+      // AI-generated cue for this grammatical sentence (scaled if cue count differs)
+      const pointerList = deckScene.pointer ?? [];
+      const cueIndex =
+        pointerList.length === 0
+          ? -1
+          : pointerList.length === fullSentences.length
+            ? fullSentenceIndex
+            : Math.min(
+                pointerList.length - 1,
+                Math.floor((fullSentenceIndex / Math.max(1, fullSentences.length)) * pointerList.length),
+              );
+      const cue = cueIndex >= 0 ? pointerList[cueIndex] : undefined;
 
-      // 1) Match using discriminative algorithm with full sentence text + cue signal
+      // Reset continuity if entering a new scene or scrubbing backwards in the same scene
+      const sameSceneForward =
+        heldRef.current &&
+        heldRef.current.scene === live.sceneIndex &&
+        fullSentenceIndex >= heldRef.current.sentence &&
+        sentence >= heldRef.current.slice;
+      const previousTarget = sameSceneForward ? heldRef.current!.target : null;
+      const sliceRatio = sentences.length > 1 ? sentence / (sentences.length - 1) : 0;
+      const heldSlices =
+        sameSceneForward && heldRef.current
+          ? Math.max(0, sentence - heldRef.current.firstSliceForTarget)
+          : 0;
+
+      // 1) Match using ordered discriminative algorithm with exact spoken clause + full sentence + pace cue
       let node = matchContent(
         article,
         fullSentenceText,
-        deckScene,
         cue?.target,
-        heldRef.current?.scene === live.sceneIndex ? heldRef.current.target : null,
+        previousTarget,
+        sliceText,
+        { ratio: sliceRatio, heldSlices },
       );
       let targetKey = node?.dataset.pointerKey ?? null;
       let label: string | undefined = cue?.label;
 
-      // 2) Cue fallback if content matcher returned null
+      // 2) Cue fallback ONLY when content matcher returned null and it does not jump backwards past previousTarget
       if (!node && cue) {
         const cueNode = resolveTarget(article, cue.target);
         if (cueNode) {
-          node = cueNode;
-          targetKey = cue.target;
-          label = cue.label;
+          const prevNode = previousTarget ? resolveTarget(article, previousTarget) : null;
+          const isBackwardDom =
+            prevNode !== null &&
+            Boolean(prevNode.compareDocumentPosition(cueNode) & Node.DOCUMENT_POSITION_PRECEDING);
+          if (!isBackwardDom) {
+            node = cueNode;
+            targetKey = cue.target;
+            label = cue.label;
+          }
         }
       }
 
-      // 3) Hold previous position on this scene rather than jumping backwards
-      if (!node && heldRef.current?.scene === live.sceneIndex) {
-        const heldNode = resolveTarget(article, heldRef.current.target);
+      // 3) Hold previous position on this scene rather than jumping erratically
+      if (!node && previousTarget) {
+        const heldNode = resolveTarget(article, previousTarget);
         if (heldNode) {
           node = heldNode;
-          targetKey = heldRef.current.target;
+          targetKey = previousTarget;
         }
       }
 
@@ -212,7 +270,18 @@ export function ScenePointer({
         return;
       }
 
-      heldRef.current = { scene: live.sceneIndex, target: targetKey };
+      const firstSliceForTarget =
+        sameSceneForward && heldRef.current && heldRef.current.target === targetKey
+          ? heldRef.current.firstSliceForTarget
+          : sentence;
+
+      heldRef.current = {
+        scene: live.sceneIndex,
+        sentence: fullSentenceIndex,
+        slice: sentence,
+        target: targetKey,
+        firstSliceForTarget,
+      };
 
       const stageBox = stage.getBoundingClientRect();
       const box = node.getBoundingClientRect();
@@ -221,19 +290,46 @@ export function ScenePointer({
         return;
       }
 
-      const x = box.left - stageBox.left;
-      const y = box.top - stageBox.top;
+      // If a full-width centered heading/subtitle is targeted, measure the actual
+      // text glyph bounding box so the dot sits beside the visible words rather
+      // than at the far left margin.
+      let effectiveLeft = box.left;
+      let effectiveTop = box.top;
+      let effectiveWidth = box.width;
+      let effectiveHeight = box.height;
+      if (
+        (targetKey === "title" || targetKey === "subtitle") &&
+        getComputedStyle(node).textAlign === "center" &&
+        node.firstChild
+      ) {
+        try {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const rangeBox = range.getBoundingClientRect();
+          if (rangeBox.width > 0 && rangeBox.height > 0) {
+            effectiveLeft = rangeBox.left;
+            effectiveTop = rangeBox.top;
+            effectiveWidth = rangeBox.width;
+            effectiveHeight = rangeBox.height;
+          }
+        } catch {
+          /* fallback to element box */
+        }
+      }
+
+      const x = effectiveLeft - stageBox.left;
+      const y = effectiveTop - stageBox.top;
 
       // Anchor calculation: locate the inner element (e.g. index badge "01", "02", "B1")
       const anchorNode = node.querySelector<HTMLElement>(
         ".scene-bullet-index, .scene-step-index, .scene-kicker, h3, h2, p",
       );
-      const anchorBox = anchorNode ? anchorNode.getBoundingClientRect() : box;
+      const anchorBox = anchorNode ? anchorNode.getBoundingClientRect() : null;
 
       let dotX = x - 14;
-      let dotY = y + box.height / 2 - 7;
+      let dotY = y + effectiveHeight / 2 - 7;
 
-      if (anchorNode && anchorBox.width > 0 && anchorBox.height > 0) {
+      if (anchorNode && anchorBox && anchorBox.width > 0 && anchorBox.height > 0) {
         dotY = anchorBox.top - stageBox.top + anchorBox.height / 2 - 7;
         const proposedDotX = anchorBox.left - stageBox.left - 16;
         dotX = proposedDotX < x - 16 ? x - 14 : proposedDotX;
@@ -242,10 +338,30 @@ export function ScenePointer({
       dot.style.opacity = "1";
       ring.style.opacity = "1";
 
-      dot.style.transform = `translate(${dotX}px, ${dotY}px)`;
-      ring.style.transform = `translate(${x - 4}px, ${y - 4}px)`;
-      ring.style.width = `${box.width + 8}px`;
-      ring.style.height = `${box.height + 8}px`;
+      const clampedDotX = Math.max(4, dotX);
+      const ringX = Math.max(2, x - 4);
+      const ringY = Math.max(2, y - 4);
+      const ringW = effectiveWidth + 8;
+      const ringH = effectiveHeight + 8;
+
+      // Only write transform/size when coordinates changed meaningfully (>=0.5px),
+      // avoiding restarting the 280ms CSS transform transition on subpixel GSAP ticks.
+      const prevPos = posRef.current;
+      const moved =
+        !prevPos ||
+        Math.abs(clampedDotX - prevPos.dotX) >= 0.5 ||
+        Math.abs(dotY - prevPos.dotY) >= 0.5 ||
+        Math.abs(ringX - prevPos.ringX) >= 0.5 ||
+        Math.abs(ringY - prevPos.ringY) >= 0.5 ||
+        Math.abs(ringW - prevPos.ringW) >= 0.5 ||
+        Math.abs(ringH - prevPos.ringH) >= 0.5;
+      if (moved) {
+        posRef.current = { dotX: clampedDotX, dotY, ringX, ringY, ringW, ringH };
+        dot.style.transform = `translate(${clampedDotX}px, ${dotY}px)`;
+        ring.style.transform = `translate(${ringX}px, ${ringY}px)`;
+        ring.style.width = `${ringW}px`;
+        ring.style.height = `${ringH}px`;
+      }
 
       const key = `${live.sceneIndex}:${fullSentenceIndex}:${targetKey}`;
       if (stateRef.current !== key) {
@@ -257,8 +373,8 @@ export function ScenePointer({
         ring.dataset.label = label ?? "";
 
         if (ping) {
-          ping.style.left = `${x - 4}px`;
-          ping.style.top = `${y - 4}px`;
+          ping.style.left = `${ringX}px`;
+          ping.style.top = `${ringY}px`;
           ping.style.width = `${box.width + 8}px`;
           ping.style.height = `${box.height + 8}px`;
           ping.classList.remove("scene-pointer-ping-on");
@@ -306,9 +422,10 @@ interface ContentCandidate extends PointerCandidate {
 function matchContent(
   article: HTMLElement,
   sentenceText: string,
-  scene?: Lesson["scenes"][number],
   cueTarget?: string | null,
   previousTarget?: string | null,
+  sliceText?: string | null,
+  progress?: { ratio: number; heldSlices: number },
 ): HTMLElement | null {
   const nodes = new Map<string, HTMLElement>();
   const candidates: ContentCandidate[] = [];
@@ -344,21 +461,23 @@ function matchContent(
     push(key, article.querySelector<HTMLElement>(selector), 2);
   }
 
-  // Image candidate enriched with prompt/description
+  // Only register rendered images (never the loading/not-found chip or raw generation prompts)
   const imageNode = article.querySelector<HTMLElement>(".scene-image");
-  if (imageNode) {
-    const imgDesc = [
-      imageNode.textContent ?? "",
-      scene?.imagePrompt ?? "",
-      scene?.visualNote ?? "",
-      "hình ảnh minh hoạ sơ đồ",
-    ]
+  if (imageNode && imageNode.querySelector("img, svg")) {
+    const caption = imageNode.querySelector("figcaption")?.textContent ?? "";
+    const alt = imageNode.querySelector("img")?.getAttribute("alt") ?? "";
+    const imgDesc = [alt, caption, "hình ảnh minh hoạ sơ đồ"]
       .filter(Boolean)
       .join(" ");
     push("image", imageNode, 2, imgDesc);
   }
 
-  const winner = scoreCandidates(candidates, sentenceText, { cueTarget, previousTarget });
+  const winner = scoreCandidates(candidates, sentenceText, {
+    cueTarget,
+    previousTarget,
+    sliceText,
+    progress,
+  });
   if (!winner) return null;
 
   const node = nodes.get(winner) ?? null;

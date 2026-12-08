@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { Lesson, LessonScene } from "../lesson/types.ts";
@@ -6,6 +7,7 @@ import { sanitizeRunLog, type RunLogEntry } from "../lesson/run-log.ts";
 import { decryptText, encryptText } from "./crypto-vault.ts";
 import { deleteTtsCacheForLesson } from "./tts-cache.ts";
 import { pollinationsImageUrl } from "../lesson/pollinations.ts";
+import { normalizeCourseTags } from "../format.ts";
 
 /**
  * Server-side course library with Latin-Chinese AES-256-GCM encryption.
@@ -28,6 +30,7 @@ export interface CourseSummary {
   id: string;
   title: string;
   subject: string;
+  tags: string[];
   grade?: string;
   sceneCount: number;
   duration: number;
@@ -83,6 +86,41 @@ function fileFor(id: string): string {
   return path.join(COURSES_DIR, `${id}.json`);
 }
 
+/**
+ * Serializes all disk mutations (save, draft, delete, soft-delete, restore,
+ * trim) per course ID inside this Node process so concurrent calls (e.g.
+ * SSE completion + StudioPanel + GenerationTimeline) never contend on the same
+ * temp file or overwrite each other out of order on Windows.
+ */
+const writeLocks = new Map<string, Promise<unknown>>();
+
+function withCourseLock<T>(id: string, task: () => Promise<T>): Promise<T> {
+  const prev = writeLocks.get(id) ?? Promise.resolve();
+  const run = prev.then(task, task);
+  const tail = run.then(
+    () => {
+      if (writeLocks.get(id) === tail) writeLocks.delete(id);
+    },
+    () => {
+      if (writeLocks.get(id) === tail) writeLocks.delete(id);
+    },
+  );
+  writeLocks.set(id, tail);
+  return run;
+}
+
+async function atomicWriteEncrypted(target: string, plainJson: string): Promise<void> {
+  const temp = `${target}.${process.pid}.${crypto.randomUUID()}.tmp`;
+  const encryptedPayload = encryptText(plainJson);
+  try {
+    await fs.writeFile(temp, `${encryptedPayload}\n`, "utf8");
+    await fs.rename(temp, target);
+  } catch (error) {
+    await fs.unlink(temp).catch(() => null);
+    throw error;
+  }
+}
+
 function toSummary(lesson: Lesson, updatedAt: string): CourseSummary {
   const first = lesson.scenes[0];
   let imageUrl: string | undefined = first?.image?.url;
@@ -107,6 +145,7 @@ function toSummary(lesson: Lesson, updatedAt: string): CourseSummary {
     id: lesson.id,
     title: lesson.title,
     subject: lesson.subject,
+    tags: normalizeCourseTags(lesson.tags, lesson.subject),
     grade: lesson.grade,
     sceneCount: lesson.scenes.length,
     duration: lesson.duration,
@@ -154,7 +193,12 @@ export async function listCourses(): Promise<CourseSummary[]> {
       try {
         const stats = await fs.stat(filePath);
         const cached = summaryCache.get(name);
-        if (cached && cached.mtimeMs === stats.mtimeMs && cached.summary.firstScene) {
+        if (
+          cached &&
+          cached.mtimeMs === stats.mtimeMs &&
+          cached.summary.firstScene &&
+          Array.isArray(cached.summary.tags)
+        ) {
           return cached.summary;
         }
 
@@ -209,24 +253,28 @@ export async function saveCourse(lesson: Lesson, log?: unknown): Promise<Lesson>
     throw new Error(`Course id không hợp lệ: ${lesson.id}`);
   }
 
-  const target = fileFor(lesson.id);
-  const temp = `${target}.${process.pid}.tmp`;
-  const payload = {
-    format: "eduai-studio/course@1",
-    updatedAt: new Date().toISOString(),
-    lesson,
-    log: sanitizeRunLog(log) ?? undefined,
-  };
+  return withCourseLock(lesson.id, async () => {
+    const target = fileFor(lesson.id);
+    let resolvedLog = sanitizeRunLog(log);
+    // Preserve an existing generation run log if an update (such as changing voice
+    // inside LessonPlayer or server-side auto-save) omits `log`.
+    if (!resolvedLog) {
+      resolvedLog = await readCourseLog(lesson.id);
+    }
+    const payload = {
+      format: "eduai-studio/course@1",
+      updatedAt: new Date().toISOString(),
+      lesson,
+      log: resolvedLog ?? undefined,
+    };
 
-  const plainJson = JSON.stringify(payload, null, 2);
-  const encryptedPayload = encryptText(plainJson);
+    const plainJson = JSON.stringify(payload, null, 2);
+    await atomicWriteEncrypted(target, plainJson);
+    await fs.unlink(draftFor(lesson.id)).catch(() => null);
 
-  await fs.writeFile(temp, `${encryptedPayload}\n`, "utf8");
-  await fs.rename(temp, target);
-  await deleteDraft(lesson.id);
-
-  summaryCache.delete(`${lesson.id}.json`);
-  return lesson;
+    summaryCache.delete(`${lesson.id}.json`);
+    return lesson;
+  });
 }
 
 /**
@@ -234,18 +282,20 @@ export async function saveCourse(lesson: Lesson, log?: unknown): Promise<Lesson>
  */
 export async function deleteCourse(id: string): Promise<boolean> {
   if (!isValidCourseId(id)) return false;
-  try {
-    const lesson = await readCourse(id);
-    if (lesson) {
-      await deleteTtsCacheForLesson(lesson).catch(() => {});
+  return withCourseLock(id, async () => {
+    try {
+      const lesson = await readCourse(id);
+      if (lesson) {
+        await deleteTtsCacheForLesson(lesson).catch(() => {});
+      }
+      await fs.unlink(fileFor(id));
+      await fs.unlink(draftFor(id)).catch(() => null);
+      summaryCache.delete(`${id}.json`);
+      return true;
+    } catch {
+      return false;
     }
-    await fs.unlink(fileFor(id));
-    await fs.unlink(draftFor(id)).catch(() => null);
-    summaryCache.delete(`${id}.json`);
-    return true;
-  } catch {
-    return false;
-  }
+  });
 }
 
 /**
@@ -256,19 +306,21 @@ export async function softDeleteCourse(id: string): Promise<{ ok: boolean; path:
   if (!isValidCourseId(id)) {
     return { ok: false, path: "" };
   }
-  await ensureTempDeleteDir();
-  const sourcePath = fileFor(id);
-  const targetName = `${Date.now()}_${id}.json`;
-  const targetPath = path.join(TEMP_DELETE_DIR, targetName);
+  return withCourseLock(id, async () => {
+    await ensureTempDeleteDir();
+    const sourcePath = fileFor(id);
+    const targetName = `${Date.now()}_${id}.json`;
+    const targetPath = path.join(TEMP_DELETE_DIR, targetName);
 
-  try {
-    await fs.rename(sourcePath, targetPath);
-    await fs.unlink(draftFor(id)).catch(() => null);
-    summaryCache.delete(`${id}.json`);
-    return { ok: true, path: targetPath };
-  } catch {
-    return { ok: false, path: "" };
-  }
+    try {
+      await fs.rename(sourcePath, targetPath);
+      await fs.unlink(draftFor(id)).catch(() => null);
+      summaryCache.delete(`${id}.json`);
+      return { ok: true, path: targetPath };
+    } catch {
+      return { ok: false, path: "" };
+    }
+  });
 }
 
 export interface TrashCourseItem {
@@ -526,18 +578,16 @@ export async function saveDraft(draft: GenerationDraft): Promise<void> {
   if (!isValidCourseId(draft.id)) {
     throw new Error(`Draft id không hợp lệ: ${draft.id}`);
   }
-  const payload = {
-    format: "eduai-studio/draft@1",
-    updatedAt: new Date().toISOString(),
-    draft,
-  };
-  const target = draftFor(draft.id);
-  const temp = `${target}.${process.pid}.tmp`;
-  const plainJson = JSON.stringify(payload);
-  const encryptedPayload = encryptText(plainJson);
-
-  await fs.writeFile(temp, `${encryptedPayload}\n`, "utf8");
-  await fs.rename(temp, target);
+  await withCourseLock(draft.id, async () => {
+    const payload = {
+      format: "eduai-studio/draft@1",
+      updatedAt: new Date().toISOString(),
+      draft,
+    };
+    const target = draftFor(draft.id);
+    const plainJson = JSON.stringify(payload);
+    await atomicWriteEncrypted(target, plainJson);
+  });
 }
 
 export async function listDrafts(): Promise<GenerationDraft[]> {
@@ -570,12 +620,14 @@ export async function listDrafts(): Promise<GenerationDraft[]> {
 
 export async function deleteDraft(id: string): Promise<boolean> {
   if (!isValidCourseId(id)) return false;
-  try {
-    await fs.unlink(draftFor(id));
-    return true;
-  } catch {
-    return false;
-  }
+  return withCourseLock(id, async () => {
+    try {
+      await fs.unlink(draftFor(id));
+      return true;
+    } catch {
+      return false;
+    }
+  });
 }
 
 export async function renameCourse(id: string, title: string): Promise<Lesson | null> {
@@ -587,15 +639,34 @@ export async function renameCourse(id: string, title: string): Promise<Lesson | 
 
 export async function updateCourseMeta(
   id: string,
-  updates: { title?: string; subject?: string; grade?: string },
+  updates: { title?: string; subject?: string; tags?: string[]; grade?: string },
 ): Promise<Lesson | null> {
   const lesson = await readCourse(id);
   if (!lesson) return null;
+
+  let nextSubject = lesson.subject;
+  let nextTags = lesson.tags;
+
+  if (updates.tags !== undefined) {
+    const cleaned = normalizeCourseTags(updates.tags);
+    if (cleaned.length > 0) {
+      nextTags = cleaned;
+      nextSubject = cleaned[0];
+    }
+  } else if (updates.subject !== undefined) {
+    const trimmed = updates.subject.trim().slice(0, 100);
+    if (trimmed) {
+      nextSubject = trimmed;
+      nextTags = [trimmed];
+    }
+  }
+
   const next = {
     ...lesson,
     title: updates.title !== undefined ? (updates.title.trim().slice(0, 200) || lesson.title) : lesson.title,
-    subject: updates.subject !== undefined ? (updates.subject.trim().slice(0, 100) || lesson.subject) : lesson.subject,
-    grade: updates.grade !== undefined ? (updates.grade.trim().slice(0, 50) || lesson.grade) : lesson.grade,
+    subject: nextSubject,
+    ...(nextTags && nextTags.length > 0 ? { tags: nextTags } : {}),
+    grade: updates.grade !== undefined ? (updates.grade.trim().slice(0, 50) || undefined) : lesson.grade,
   };
   return saveCourse(next);
 }

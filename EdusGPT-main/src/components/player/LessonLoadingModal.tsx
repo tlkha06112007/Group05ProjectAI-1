@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { ArrowLeft, CheckCircle2, LoaderCircle } from "lucide-react";
 import { SceneLoader3D } from "@/components/three/SceneLoader3D";
 import { decodeWordMarks, setChannelWords, type NarrationChannel } from "@/lib/karaoke";
 import { detectLessonLanguage } from "@/lib/lesson/lesson-languages";
 import { DEFAULT_VOICE, pickVoice } from "@/lib/lesson/voices";
 import type { Lesson } from "@/lib/lesson/types";
+import type { CachedNarration } from "./TeacherVoice";
 import { fill, useCopy } from "@/i18n/provider";
 
 const COPY = {
@@ -35,6 +36,7 @@ const COPY = {
 interface LessonLoadingModalProps {
   lesson: Lesson;
   narration: NarrationChannel;
+  sharedCacheRef?: MutableRefObject<Map<string, CachedNarration>>;
   isOpen: boolean;
   onFinish: () => void;
   onCancel: () => void;
@@ -43,6 +45,7 @@ interface LessonLoadingModalProps {
 export function LessonLoadingModal({
   lesson,
   narration,
+  sharedCacheRef,
   isOpen,
   onFinish,
   onCancel,
@@ -77,7 +80,7 @@ export function LessonLoadingModal({
         setProgress(20);
         setStatusMessage(t.preparingSlides);
 
-        // Step 2: Prewarm ALL scenes with narration
+        // Step 2: Prewarm scenes with narration (bounded concurrency + shared blob cache)
         const currentLesson = lessonRef.current;
         const scenesWithNarration = currentLesson.scenes
           .map((scene, index) => ({ scene, index }))
@@ -91,17 +94,24 @@ export function LessonLoadingModal({
             currentLesson.language && currentLesson.language !== "auto"
               ? currentLesson.language
               : detectLessonLanguage(sample || currentLesson.title);
-          const voice = pickVoice(currentLesson.voice ?? DEFAULT_VOICE, sample, lessonLang);
+          const voice = pickVoice(currentLesson.voice ?? DEFAULT_VOICE, currentLesson.title, lessonLang);
 
-          for (let i = 0; i < totalScenes; i++) {
-            if (controller.signal.aborted) return;
+          const CONCURRENCY = 3;
+          const MAX_MODAL_WAIT_MS = 25_000;
+          const startedAt = Date.now();
+          let nextCursor = 0;
+          let completed = 0;
 
-            const { scene, index } = scenesWithNarration[i];
-            const currentPct = Math.round(20 + (i / totalScenes) * 75);
-            setProgress(currentPct);
-            setStatusMessage(
-              fill(t.loadingSceneVoice, { current: i + 1, total: totalScenes }),
-            );
+          const loadOne = async (item: { scene: Lesson["scenes"][number]; index: number }) => {
+            const { scene, index } = item;
+            const cacheKey = `${currentLesson.id}|${scene.id}|${voice}`;
+            const cachedEntry = sharedCacheRef?.current.get(cacheKey);
+            if (cachedEntry) {
+              if (cachedEntry.words.length > 0) {
+                setChannelWords(narrationRef.current, index, cachedEntry.words);
+              }
+              return;
+            }
 
             // Per-scene timeout controller (max 7s per slide to prevent stalling)
             const sceneController = new AbortController();
@@ -117,22 +127,52 @@ export function LessonLoadingModal({
                 signal: sceneController.signal,
               });
 
-              clearTimeout(sceneTimeout);
-              controller.signal.removeEventListener("abort", onParentAbort);
-
               if (response.ok && !controller.signal.aborted) {
                 const wordsHeader = response.headers.get("x-tts-words");
                 const words = await decodeWordMarks(wordsHeader);
                 if (words.length > 0) {
                   setChannelWords(narrationRef.current, index, words);
                 }
+                if (sharedCacheRef && !sharedCacheRef.current.has(cacheKey)) {
+                  const blob = await response.blob();
+                  if (!controller.signal.aborted && !sharedCacheRef.current.has(cacheKey)) {
+                    sharedCacheRef.current.set(cacheKey, {
+                      url: URL.createObjectURL(blob),
+                      words,
+                    });
+                  }
+                }
               }
             } catch {
+              // Per-scene error or timeout: continue to next scene gracefully
+            } finally {
               clearTimeout(sceneTimeout);
               controller.signal.removeEventListener("abort", onParentAbort);
-              // Per-scene error or timeout: continue to next scene gracefully
             }
-          }
+          };
+
+          const worker = async () => {
+            while (!controller.signal.aborted) {
+              if (completed >= 2 && Date.now() - startedAt > MAX_MODAL_WAIT_MS) {
+                return;
+              }
+              const myIdx = nextCursor;
+              if (myIdx >= totalScenes) return;
+              nextCursor += 1;
+
+              setStatusMessage(
+                fill(t.loadingSceneVoice, { current: Math.min(totalScenes, completed + 1), total: totalScenes }),
+              );
+              await loadOne(scenesWithNarration[myIdx]);
+              if (controller.signal.aborted) return;
+              completed += 1;
+              setProgress(Math.round(20 + (completed / totalScenes) * 75));
+            }
+          };
+
+          await Promise.all(
+            Array.from({ length: Math.min(CONCURRENCY, totalScenes) }, () => worker()),
+          );
         }
 
         if (controller.signal.aborted) return;
@@ -170,7 +210,7 @@ export function LessonLoadingModal({
       role="dialog"
       aria-modal="true"
       aria-label={t.loadingTitle}
-      className="absolute inset-0 z-[60] flex items-start justify-center pt-10 sm:items-center sm:pt-4 p-4 bg-ink-950/95 backdrop-blur-xl rounded-2xl animate-in fade-in duration-200 select-none"
+      className="absolute inset-0 z-[55] flex items-start justify-center pt-10 sm:items-center sm:pt-4 p-4 bg-ink-950/95 backdrop-blur-xl rounded-2xl animate-in fade-in duration-200 select-none"
     >
       {/* Background ambient radial glow */}
       <div

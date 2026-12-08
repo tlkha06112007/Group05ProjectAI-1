@@ -559,6 +559,37 @@ check("coerceLesson on English quiz keeps pure English question and options",
 check("coerceLesson on English quiz with missing explanation leaves explanation undefined or English (never Vietnamese)",
   !(enCoerced?.scenes[0]?.quiz?.options[0]?.explanation ?? "").includes("Chính xác"),
 );
+// --- English lessons keep English quiz & fallbacks while still blocking leaked CJK ---
+const enQuizWithLeak = sanitizeQuizQuestion(
+  {
+    question: "题目1：What happens when an 8-bit register overflows?",
+    options: [
+      { id: "1", text: "正确", isCorrect: true, explanation: "正确。因为 carry out occurs." },
+      { id: "2", text: "错误", isCorrect: false, explanation: "错误。This is false." },
+    ],
+  },
+  1,
+  "en",
+);
+check("English quiz purges leaked CJK", !CJK_CHAR_REGEX.test(enQuizWithLeak.question) && enQuizWithLeak.options.every((o) => !CJK_CHAR_REGEX.test(o.text) && !CJK_CHAR_REGEX.test(o.explanation || "")));
+check("English quiz keeps English question & uses English fallbacks", enQuizWithLeak.question.includes("What happens when an 8-bit register overflows?") && enQuizWithLeak.options[0].text === "Correct" && enQuizWithLeak.options[1].text === "Incorrect");
+check("English quiz uses English explanation prefixes", enQuizWithLeak.options[0].explanation.startsWith("Correct.") && enQuizWithLeak.options[1].explanation.startsWith("Incorrect."));
+check("English quiz empty question fallback is English", cleanQuizQuestion("", 2, "en") === "Check your understanding 2:");
+check("English quiz empty option fallback is English", cleanQuizOptionText("", 0, "en") === "Option A");
+
+// --- CJK-language lessons preserve their own script ---
+const zhQuiz = sanitizeQuizQuestion(
+  {
+    question: "下列哪个选项是正确的？",
+    options: [
+      { id: "1", text: "正确", isCorrect: true, explanation: "这是正确答案。" },
+      { id: "2", text: "错误", isCorrect: false, explanation: "这不是正确答案。" },
+    ],
+  },
+  1,
+  "zh-CN",
+);
+check("Chinese lesson preserves Chinese quiz question and options", zhQuiz.question === "下列哪个选项是正确的？" && zhQuiz.options[0].text === "正确" && zhQuiz.options[0].explanation === "这是正确答案。");
 
 console.log(failures === 0 ? "\nAll quiz gate checks passed." : `\n${failures} check(s) FAILED.`);
 process.exit(failures === 0 ? 0 : 1);

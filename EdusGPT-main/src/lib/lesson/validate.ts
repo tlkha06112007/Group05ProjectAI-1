@@ -24,6 +24,7 @@ import { DEFAULT_SLIDE_MOTION, isSlideMotion } from "./motion.ts";
 import { SLIDE_ICON_NAMES } from "./types.ts";
 import { MAX_LESSON_SCENES } from "./presentation-styles.ts";
 import { cleanQuizExplanation, cleanQuizOptionText, cleanQuizQuestion } from "./quiz.ts";
+import { normalizeCourseTags } from "../format.ts";
 
 /** Defensive validation for anything that arrives over HTTP or from localStorage. */
 
@@ -227,25 +228,23 @@ export function sanitizeBlocks(raw: unknown): SlideBlock[] | undefined {
  * Every answer list — a single question's or one entry of a bank — goes
  * through this one function, so both shapes always coerce identically.
  */
-function coerceQuizOptions(value: unknown, keepCjk = false, language = "vi"): QuizOption[] {
+function coerceQuizOptions(value: unknown, language?: string): QuizOption[] {
   if (!Array.isArray(value)) return [];
   let seenCorrect = false;
   const fallbackPrefix = language === "vi" ? "Lựa chọn" : "Option";
   return value
     .filter((opt): opt is Record<string, unknown> => Boolean(opt && typeof opt === "object"))
     .map((opt, optIdx) => {
-      const rawText = asString(opt.text, `${fallbackPrefix} ${optIdx + 1}`);
-      const text = keepCjk ? rawText : cleanQuizOptionText(rawText, optIdx, language);
+      const text = cleanQuizOptionText(asString(opt.text), optIdx, language);
       // Single-choice quizzes expect at most one correct answer; keep the first
       // if the model accidentally flagged multiple.
       const rawCorrect = Boolean(opt.isCorrect);
       const isCorrect = rawCorrect && !seenCorrect;
       if (isCorrect) seenCorrect = true;
       const rawExplanation = asString(opt.explanation) || undefined;
-      const explanation =
-        keepCjk || !rawExplanation
-          ? rawExplanation
-          : cleanQuizExplanation(rawExplanation, isCorrect, text, language);
+      const explanation = rawExplanation
+        ? cleanQuizExplanation(rawExplanation, isCorrect, text, language)
+        : undefined;
       return {
         id: asString(opt.id) || `opt-${optIdx + 1}`,
         text,
@@ -326,14 +325,10 @@ export function coerceLesson(input: unknown): Lesson | null {
           .filter((entry): entry is Record<string, unknown> =>
             Boolean(entry && typeof entry === "object"),
           )
-          .map((entry, qIdx) => {
-            const rawQ = asString(entry.question).trim();
-            const question = keepCjk ? rawQ : cleanQuizQuestion(rawQ, qIdx + 1, rawLanguage);
-            return {
-              question,
-              options: coerceQuizOptions(entry.options, keepCjk, rawLanguage),
-            };
-          })
+          .map((entry, qIdx) => ({
+            question: cleanQuizQuestion(asString(entry.question).trim(), qIdx + 1, rawLanguage),
+            options: coerceQuizOptions(entry.options, rawLanguage),
+          }))
           .filter((entry) => entry.question.length > 0 && isAnswerableQuizOptions(entry.options))
           .slice(0, 30)
       : [];
@@ -341,15 +336,10 @@ export function coerceLesson(input: unknown): Lesson | null {
     // solved cleanly. A bank-only slide survives — its questions carry their
     // own validated options.
     const rawQuizOptions =
-      quizRaw && typeof quizRaw === "object"
-        ? coerceQuizOptions(quizRaw.options, keepCjk, rawLanguage)
-        : [];
+      quizRaw && typeof quizRaw === "object" ? coerceQuizOptions(quizRaw.options, rawLanguage) : [];
     const quizOptions = isAnswerableQuizOptions(rawQuizOptions) ? rawQuizOptions : [];
-    const defaultQuizQ =
-      rawLanguage === "vi" ? "Câu hỏi kiểm tra kiến thức:" : "Knowledge check question:";
-    const rawQuizQ = asString(quizRaw?.question, defaultQuizQ);
     const quiz = quizRaw && typeof quizRaw === "object" && (quizOptions.length >= 2 || questions.length > 0) ? {
-      question: keepCjk ? rawQuizQ : cleanQuizQuestion(rawQuizQ, undefined, rawLanguage),
+      question: cleanQuizQuestion(asString(quizRaw.question), undefined, rawLanguage),
       options: quizOptions,
       ...(questions.length > 0 ? { questions } : {}),
     } : undefined;
@@ -507,10 +497,13 @@ export function coerceLesson(input: unknown): Lesson | null {
   const cleanStrings = <T,>(value: T): T =>
     keepCjk ? value : mapStrings(value, stripGluedCjk);
 
+  const coercedTags = Array.isArray(raw.tags) ? normalizeCourseTags(raw.tags) : [];
+
   const lesson = relayoutLesson({
     id: asString(raw.id) || `lesson-${Date.now().toString(36)}`,
     title: cleanStrings(asString(raw.title, "Bài giảng chưa có tên").slice(0, 200)),
     subject: cleanStrings(asString(raw.subject, "Chung").slice(0, 80)),
+    ...(coercedTags.length > 0 ? { tags: cleanStrings(coercedTags) } : {}),
     grade: asString(raw.grade).slice(0, 80) || undefined,
     language,
     fps: Math.min(120, Math.max(12, asNumber(raw.fps, 30))),

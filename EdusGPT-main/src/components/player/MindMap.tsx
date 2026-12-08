@@ -2,6 +2,7 @@
 
 import type { MindmapBranch } from "@/lib/lesson/mindmap";
 import { useCopy } from "@/i18n/provider";
+import { InlineText } from "./InlineText";
 
 /**
  * The cumulative recap map: the branches the lesson has covered so far.
@@ -35,11 +36,15 @@ export function MindMap({ branches, freshFrom }: { branches: MindmapBranch[]; fr
             >
               <span aria-hidden="true" className="scene-mindmap-dot" />
               <div className="scene-mindmap-body">
-                <p className="scene-mindmap-label">{branch.label}</p>
+                <p className="scene-mindmap-label">
+                  <InlineText text={branch.label} />
+                </p>
                 {branch.items.length > 0 ? (
                   <ul className="scene-mindmap-items">
                     {branch.items.map((item, itemIndex) => (
-                      <li key={itemIndex}>{item}</li>
+                      <li key={itemIndex}>
+                        <InlineText text={item} />
+                      </li>
                     ))}
                   </ul>
                 ) : null}

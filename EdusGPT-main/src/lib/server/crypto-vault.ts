@@ -90,7 +90,11 @@ function decodeLatinChinese(cipherText: string): Buffer {
     throw new Error("Invalid Latin-Chinese cipher header");
   }
 
-  const glyphStr = cipherText.slice(CIPHER_PREFIX.length);
+  // The cipher body is always a single contiguous line of glyphs; ignore any
+  // trailing newline or leftover characters outside the first payload line.
+  const body = cipherText.slice(CIPHER_PREFIX.length);
+  const newlineIndex = body.indexOf("\n");
+  const glyphStr = (newlineIndex === -1 ? body : body.slice(0, newlineIndex)).trimEnd();
   const bytes: number[] = [];
   const chars = Array.from(glyphStr);
 

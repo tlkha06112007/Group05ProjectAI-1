@@ -94,8 +94,14 @@ function probe(
  * than trusted. `EDUSGPT_PYTHON` overrides everything, which is the escape hatch
  * for a machine where the right interpreter is somewhere unusual.
  */
+const RUNTIME_VENV_PYTHON =
+  process.platform === "win32"
+    ? join(process.cwd(), ".runtime", "venv", "Scripts", "python.exe")
+    : join(process.cwd(), ".runtime", "venv", "bin", "python");
+
 const PYTHON_CANDIDATES: { command: string; args: string[] }[] = [
   { command: process.env.EDUSGPT_PYTHON ?? "", args: [] },
+  { command: existsSync(RUNTIME_VENV_PYTHON) ? RUNTIME_VENV_PYTHON : "", args: [] },
   { command: "python", args: [] },
   { command: "py", args: ["-3"] },
   { command: "python3", args: [] },
@@ -158,6 +164,7 @@ export async function listModels(): Promise<LocalVoiceModel[]> {
 }
 
 let cachedStatus: { at: number; status: LocalVoiceStatus } | null = null;
+let inflightStatus: Promise<LocalVoiceStatus> | null = null;
 /** Probing spawns processes; a panel that polls every few seconds must not. */
 const STATUS_TTL_MS = 30_000;
 
@@ -165,9 +172,19 @@ export async function localVoiceStatus(force = false): Promise<LocalVoiceStatus>
   if (!force && cachedStatus && Date.now() - cachedStatus.at < STATUS_TTL_MS) {
     return cachedStatus.status;
   }
-  const status = await probeStatus();
-  cachedStatus = { at: Date.now(), status };
-  return status;
+  if (!force && inflightStatus) {
+    return inflightStatus;
+  }
+  const run = probeStatus()
+    .then((status) => {
+      cachedStatus = { at: Date.now(), status };
+      return status;
+    })
+    .finally(() => {
+      if (inflightStatus === run) inflightStatus = null;
+    });
+  inflightStatus = run;
+  return run;
 }
 
 /**

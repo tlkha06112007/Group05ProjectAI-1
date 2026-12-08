@@ -14,6 +14,7 @@ import {
   resolvePresentationStyle,
 } from "@/lib/lesson/presentation-styles";
 import { resolveLessonLanguage } from "@/lib/lesson/lesson-languages";
+import { notesRequestNoImages } from "@/lib/format";
 import { pickVoice } from "@/lib/lesson/voices";
 import { coerceLesson } from "@/lib/lesson/validate";
 import {
@@ -817,8 +818,11 @@ mà không có slide trước thì vẫn hiểu trọn vẹn.
   + Không markdown, không LaTeX, không đọc ký hiệu vụn. TUYỆT ĐỐI không lặp lại cụm từ.
   + Nếu "duration" dài hơn 12 giây, giảng giải kỹ càng, chi tiết — đừng nói vắn tắt cho xong.
 - Nếu loại cảnh là "quiz": BẮT BUỘC trả "quiz" gồm câu hỏi kiểm tra độ hiểu sâu + đúng 4 phương án,
-  mỗi phương án có isCorrect và explanation chi tiết bằng đúng ngôn ngữ bài giảng đã yêu cầu.
-  Mọi công thức toán/lý/hóa trong câu hỏi, đáp án và giải thích phải định dạng chuẩn LaTeX kẹp trong $...$ (ví dụ: "$f'(x)=2x$", "$\\frac{a}{b}$", "$\\lim_{h \\to 0}$").
+  mỗi phương án có isCorrect và explanation chi tiết.
+  QUY TẮC NGÔN NGỮ BẮT BUỘC CHO QUIZ:
+  + Toàn bộ câu hỏi (question), các lựa chọn đáp án (options) và lời giải (explanation) PHẢI viết ĐÚNG theo ngôn ngữ của bài giảng (bài tiếng Anh viết bằng tiếng Anh; bài tiếng Việt viết tiếng Việt chuẩn và giữ thuật ngữ tiếng Anh chuyên ngành khi cần như overflow, carry, register, signed, unsigned, bit).
+  + Trừ khi bài giảng dạy chính ngôn ngữ đó, TUYỆT ĐỐI KHÔNG sử dụng bất kỳ ký tự tiếng Trung (汉字 / CJK) nào trong cả câu hỏi, các đáp án A, B, C, D lẫn lời giải.
+  + Mọi công thức toán/lý/hóa trong câu hỏi, đáp án và giải thích phải định dạng chuẩn LaTeX kẹp trong $...$ (ví dụ: "$f'(x)=2x$", "$\\frac{a}{b}$", "$\\lim_{h \\to 0}$").
 - Nếu loại cảnh là "simulation3d": BẮT BUỘC trả "simulation3d" với "type" hợp lệ.
 
 # Cách dùng hình thức trình bày
@@ -1322,9 +1326,10 @@ export async function POST(request: NextRequest) {
   const requestedTheme = typeof body.theme === "string" ? body.theme.trim().slice(0, 40) : "";
   const theme: SlideTheme = requestedTheme || style.theme;
 
-  // The style decides the picture policy; the switch overrides it. Defaulting
-  // to the style rather than to `true` is what makes "minimalist" mean anything.
-  const useImages = body.useImages ?? (style.images !== undefined ? style.images : true);
+  // Pictures default to off unless explicitly enabled, and explicit no-image
+  // instructions in the teacher's extra notes always override the toggle.
+  const requestedImages = body.useImages ?? false;
+  const useImages = notesRequestNoImages(body.notes) ? false : requestedImages;
 
   // The length preset owns the scene count, because a scene count and a duration
   // are the same decision written twice. The cap is raised well past the longest
@@ -1994,6 +1999,19 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         // shows the finished slide and reads its voice-over straight away,
         // instead of waiting for the whole deck. The position still travels
         // with the event so the client never depends on arrival order.
+        const stripImagesFromScene = (sceneObj: Record<string, unknown>) => {
+          delete sceneObj.imageQuery;
+          delete sceneObj.imagePrompt;
+          if (Array.isArray(sceneObj.blocks)) {
+            for (const block of sceneObj.blocks) {
+              if (block && typeof block === "object") {
+                delete (block as { imageQuery?: unknown }).imageQuery;
+                delete (block as { imagePrompt?: unknown }).imagePrompt;
+              }
+            }
+          }
+        };
+
         const reportScene = (index: number, result: Record<string, unknown>) => {
           if (result.kind === "quiz" && result.quiz && typeof result.quiz === "object") {
             const quizObj = result.quiz as {
@@ -2017,6 +2035,8 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
             if (Array.isArray(quizObj.questions)) {
               quizObj.questions = sanitizeQuizQuestions(quizObj.questions, language);
             }
+          if (!useImages) {
+            stripImagesFromScene(result);
           }
           scenes[index] = result;
           draftDone += 1;
@@ -2328,8 +2348,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         // lesson on disk matches the toggle the teacher actually set.
         if (!useImages) {
           for (const scene of scenes) {
-            delete (scene as { imageQuery?: unknown }).imageQuery;
-            delete (scene as { imagePrompt?: unknown }).imagePrompt;
+            stripImagesFromScene(scene);
           }
         }
 

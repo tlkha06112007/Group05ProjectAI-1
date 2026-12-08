@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { Pause, Play, RotateCcw, SkipForward, Volume2, VolumeX } from "lucide-react";
 import type { LiveScene } from "./GenerationTimeline";
 import { SceneLoader3D } from "../three/SceneLoader3D";
 import { KaraokeSubtitle } from "../player/KaraokeSubtitle";
@@ -73,13 +73,34 @@ type Phase =
   | { name: "loading-audio"; index: number }
   | { name: "playing"; index: number }
   /**
-   * The slide is on screen but nothing is being read: the room starts muted, and
-   * this is where it waits after the teacher stops it.
+   * The slide is on screen in silence — either sound is muted or the browser
+   * blocked autoplay until the user clicks "Bật tiếng".
    */
   | { name: "silent"; index: number }
+  /**
+   * The slide stays visible after the user stops the voice or when a slide
+   * finishes with auto-advance unchecked.
+   */
+  | { name: "paused"; index: number }
   | { name: "waiting-scene"; index: number }
   | { name: "finished" }
   | { name: "error"; message: string };
+
+function phaseIndexOf(phase: Phase): number | null {
+  if (
+    phase.name === "loading-audio" ||
+    phase.name === "playing" ||
+    phase.name === "silent" ||
+    phase.name === "paused"
+  ) {
+    return phase.index;
+  }
+  return null;
+}
+
+function holdPhase(audible: boolean, index: number): Phase {
+  return audible ? { name: "paused", index } : { name: "silent", index };
+}
 
 /**
  * The openmaic-style premiere: the deck starts playing the moment scene 1 and
@@ -174,6 +195,7 @@ export function PremierePlayer({
   const playTokenRef = useRef(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const frameRef = useRef<number | null>(null);
+  const silentTimerRef = useRef<number | null>(null);
   const cacheRef = useRef(new Map<string, CachedAudio>());
   const playedRef = useRef(new Set<number>());
   const failedRef = useRef(new Set<number>());
@@ -183,18 +205,21 @@ export function PremierePlayer({
    * The teacher stopped the show. While this is on, the driver stays quiet: a
    * stop that only paused the audio would still be "playing" as far as the
    * player is concerned, and the next slide would either never come or come on
-   * its own — both read as a broken button.
+   * its own — both read as a broken button. Replays without autostart begin held.
    */
-  const [held, setHeld] = useState(false);
+  const [held, setHeld] = useState(!autostart);
 
   const scenesRef = useRef(scenes);
   scenesRef.current = scenes;
   const autoRef = useRef(auto);
   autoRef.current = auto;
+  const audibleRef = useRef(audible);
+  audibleRef.current = audible;
   const heldRef = useRef(held);
   heldRef.current = held;
   const runningRef = useRef(running);
   runningRef.current = running;
+  const playAtRef = useRef<(index: number) => Promise<void>>(async () => {});
 
   const stopAudio = useCallback(() => {
     // Invalidate any in-flight playback or pending TTS fetch
@@ -202,6 +227,10 @@ export function PremierePlayer({
     if (frameRef.current !== null) {
       cancelAnimationFrame(frameRef.current);
       frameRef.current = null;
+    }
+    if (silentTimerRef.current !== null) {
+      window.clearTimeout(silentTimerRef.current);
+      silentTimerRef.current = null;
     }
     const currentAudio = audioRef.current;
     if (currentAudio) {
@@ -274,16 +303,55 @@ export function PremierePlayer({
     [effectiveVoice],
   );
 
+  const advanceAfter = useCallback(
+    (index: number) => {
+      if (autoRef.current && !heldRef.current) {
+        const nextIndex = index + 1;
+        const nextScene = scenesRef.current.find((s) => s.index === nextIndex);
+        if (nextScene) {
+          void playAtRef.current(nextIndex);
+          return;
+        }
+        if (runningRef.current) {
+          setPhase({ name: "waiting-scene", index: nextIndex });
+          return;
+        }
+        setPhase({ name: "finished" });
+        onSceneChange?.(null);
+        return;
+      }
+      // Keep the finished slide visible rather than falling back to the loading spinner.
+      setPhase(holdPhase(audibleRef.current, index));
+    },
+    [onSceneChange],
+  );
+
   const playAt = useCallback(
     async (index: number) => {
       const scene = scenesRef.current.find((item) => item.index === index);
-      if (!scene || !scene.narration.trim()) return;
+      if (!scene) return;
 
-      // Invalidate previous audio and issue a fresh active token
+      // Invalidate previous audio/timers and issue a fresh active token
       stopAudio();
       const activeToken = ++playTokenRef.current;
       atRef.current = index;
       setNote(null);
+
+      // Slides without narration (e.g. standalone quiz/empty) stay visible for a
+      // brief pause instead of stalling auto-advance on "Writing scene...".
+      if (!scene.narration.trim()) {
+        onSceneChange?.(scene);
+        playedRef.current.add(index);
+        setPhase(holdPhase(audibleRef.current, index));
+        if (autoRef.current && !heldRef.current) {
+          silentTimerRef.current = window.setTimeout(() => {
+            if (playTokenRef.current !== activeToken || atRef.current !== index) return;
+            advanceAfter(index);
+          }, 4000);
+        }
+        return;
+      }
+
       setPhase({ name: "loading-audio", index });
       onSceneChange?.(scene);
 
@@ -293,6 +361,7 @@ export function PremierePlayer({
         if (playTokenRef.current !== activeToken || atRef.current !== index) return;
 
         const audio = new Audio(cached.url);
+        audio.muted = !audibleRef.current;
         audioRef.current = audio;
 
         // Driven by a requestAnimationFrame loop rather than audio.ontimeupdate:
@@ -330,39 +399,17 @@ export function PremierePlayer({
           if (playTokenRef.current !== activeToken || audioRef.current !== audio) return;
           stopAudio();
           playedRef.current.add(index);
-
-          // Seamless auto-advance: smoothly start the next slide if auto is on and show is not held
-          if (autoRef.current && !heldRef.current) {
-            const nextIndex = index + 1;
-            const nextScene = scenesRef.current.find((s) => s.index === nextIndex);
-            if (nextScene && nextScene.narration.trim()) {
-              void playAt(nextIndex);
-              return;
-            } else if (runningRef.current) {
-              setPhase({ name: "waiting-scene", index: nextIndex });
-              return;
-            } else {
-              setPhase({ name: "finished" });
-              onSceneChange?.(null);
-              return;
-            }
-          }
-          setPhase({ name: "idle" });
+          advanceAfter(index);
         };
 
         audio.onerror = () => {
           if (playTokenRef.current !== activeToken || audioRef.current !== audio) return;
           stopAudio();
           failedRef.current.add(index);
-          setNote(`${t.voicePlayFailedLead} ${index + 1} ${t.skipped}`);
-          if (autoRef.current && !heldRef.current) {
-            const nextIndex = index + 1;
-            if (scenesRef.current.some((s) => s.index === nextIndex)) {
-              void playAt(nextIndex);
-              return;
-            }
+          if (audibleRef.current) {
+            setNote(`${t.voicePlayFailedLead} ${index + 1} ${t.skipped}`);
           }
-          setPhase({ name: "idle" });
+          advanceAfter(index);
         };
 
         setPhase({ name: "playing", index });
@@ -387,6 +434,19 @@ export function PremierePlayer({
         }
         if (error instanceof DOMException && error.name === "NotAllowedError") {
           stopAudio();
+          if (!audibleRef.current) {
+            // Sound is already muted: show the slide silently and advance on a short timer if auto is on.
+            playedRef.current.add(index);
+            onSceneChange?.(scene);
+            setPhase({ name: "silent", index });
+            if (autoRef.current && !heldRef.current) {
+              silentTimerRef.current = window.setTimeout(() => {
+                if (playTokenRef.current !== activeToken || atRef.current !== index) return;
+                advanceAfter(index);
+              }, 4000);
+            }
+            return;
+          }
           atRef.current = null;
           setAudible(false);
           setHeld(true);
@@ -397,12 +457,23 @@ export function PremierePlayer({
         stopAudio();
         failedRef.current.add(index);
         atRef.current = null;
-        setNote(`${t.voiceMakeFailedLead} ${index + 1} ${t.skipped}`);
-        setPhase({ name: "idle" });
+        if (audibleRef.current) {
+          setNote(`${t.voiceMakeFailedLead} ${index + 1} ${t.skipped}`);
+        }
+        if (autoRef.current && !heldRef.current) {
+          silentTimerRef.current = window.setTimeout(() => {
+            if (playTokenRef.current !== activeToken) return;
+            advanceAfter(index);
+          }, 2500);
+          setPhase(holdPhase(audibleRef.current, index));
+          return;
+        }
+        setPhase(holdPhase(audibleRef.current, index));
       }
     },
-    [fetchAudio, stopAudio, onSceneChange, t],
+    [fetchAudio, stopAudio, advanceAfter, onSceneChange, t],
   );
+  playAtRef.current = playAt;
 
   /**
    * Warm the next slide's voice the moment it lands.
@@ -414,7 +485,6 @@ export function PremierePlayer({
    * exists.
    */
   useEffect(() => {
-    if (!audible) return;
     if (phase.name !== "playing" && phase.name !== "loading-audio") return;
     const following = scenes.find(
       (item) => item.index === phase.index + 1 && item.narration.trim(),
@@ -425,20 +495,25 @@ export function PremierePlayer({
         void fetchAudio(following).catch(() => null);
       }
     }
-  }, [scenes, audible, phase, fetchAudio]);
+  }, [scenes, phase, effectiveVoice, fetchAudio]);
 
-  // The driver: whenever idle, play the earliest unplayed ready scene; when
-  // the next scene is missing and the run continues, wait on the loader.
+  // The driver: whenever auto is on and idle (or newly toggled back on after a
+  // slide finished), play the next unplayed scene; when missing and running, wait.
   useEffect(() => {
-    if (!auto || !audible || phase.name === "error") return;
+    if (!auto || phase.name === "error") return;
     if (phase.name === "playing" || phase.name === "loading-audio") return;
-    // Held by the teacher: the slide stays, the show waits for "resume".
-    if (held || phase.name === "silent") return;
+    if (held) return;
+
+    // Auto-advance was just re-enabled while sitting on an already-finished slide.
+    if (phase.name === "paused" || phase.name === "silent") {
+      if (playedRef.current.has(phase.index)) {
+        advanceAfter(phase.index);
+      }
+      return;
+    }
 
     if (phase.name === "waiting-scene") {
-      const targetScene = scenes.find(
-        (s) => s.index === phase.index && s.narration.trim(),
-      );
+      const targetScene = scenes.find((s) => s.index === phase.index);
       if (targetScene) {
         void playAt(targetScene.index);
       }
@@ -448,9 +523,9 @@ export function PremierePlayer({
     const playable = scenes
       .filter(
         (scene) =>
-          scene.narration.trim() &&
           !playedRef.current.has(scene.index) &&
-          !failedRef.current.has(scene.index),
+          !failedRef.current.has(scene.index) &&
+          (scene.narration.trim() || scene.bullets.length > 0),
       )
       .sort((a, b) => a.index - b.index);
 
@@ -467,22 +542,27 @@ export function PremierePlayer({
     } else if (done && (playedRef.current.size > 0 || scenes.length > 0)) {
       if (phase.name !== "finished") setPhase({ name: "finished" });
     }
-  }, [scenes, auto, audible, held, phase, running, done, playAt]);
+  }, [scenes, auto, held, phase, running, done, playAt, advanceAfter]);
 
   /**
-   * Muted: park on the first slide that exists so the room still shows the
-   * lesson instead of a spinner, and follow it as more slides land.
+   * Muted replay start: park on the first slide only while still idle, so manual
+   * navigation or pausing on later slides is never hijacked back to slide 1.
    */
   useEffect(() => {
-    if (audible) return;
-    if (phase.name === "playing" || phase.name === "loading-audio") return;
+    if (audible || phase.name !== "idle") return;
     const ready = scenes.find(
       (scene) => scene.narration.trim() || scene.bullets.length > 0,
     );
     if (!ready) return;
-    if (phase.name === "silent" && phase.index === ready.index) return;
     setPhase({ name: "silent", index: ready.index });
-  }, [audible, scenes, phase]);
+  }, [audible, scenes, phase.name]);
+
+  /** Keep the live audio element muted state synced with the toggle button. */
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.muted = !audible;
+    }
+  }, [audible]);
 
   /**
    * Stop: silence the voice-over and hold the show on the slide that was up.
@@ -494,28 +574,73 @@ export function PremierePlayer({
       stopAudio();
       atRef.current = null;
       setHeld(true);
-      setPhase({ name: "silent", index });
+      setPhase(holdPhase(audibleRef.current, index));
     },
     [stopAudio],
   );
 
-  /** Back to the show: the driver picks the next unheard slide by itself. */
+  /** Back to the show: resume/replay the slide on screen, or advance if it ended. */
   const resume = useCallback(() => {
     setHeld(false);
-    setAudible(true);
+    const currentIdx = phaseIndexOf(phase);
+    if (currentIdx !== null && scenes.some((s) => s.index === currentIdx)) {
+      if (playedRef.current.has(currentIdx)) {
+        const nextIdx = currentIdx + 1;
+        if (scenes.some((s) => s.index === nextIdx)) {
+          void playAt(nextIdx);
+          return;
+        }
+        if (running) {
+          setPhase({ name: "waiting-scene", index: nextIdx });
+          return;
+        }
+        playedRef.current.delete(currentIdx);
+      }
+      void playAt(currentIdx);
+      return;
+    }
     setPhase({ name: "idle" });
-  }, []);
+  }, [phase, scenes, running, playAt]);
 
   const toggleSound = useCallback(() => {
-    if (audible) {
-      const held =
-        phase.name === "silent" ? phase.index : (scenes[0]?.index ?? 0);
-      stopHere(held);
-      setAudible(false);
-    } else {
-      resume();
+    const nextAudible = !audibleRef.current;
+    audibleRef.current = nextAudible;
+    setAudible(nextAudible);
+
+    const activeAudio = audioRef.current;
+    if (activeAudio) {
+      activeAudio.muted = !nextAudible;
     }
-  }, [audible, phase, scenes, resume, stopHere]);
+
+    if (!nextAudible) {
+      if (phase.name === "paused") {
+        setPhase({ name: "silent", index: phase.index });
+      }
+      return;
+    }
+
+    if (activeAudio && !activeAudio.ended) {
+      if (phase.name === "silent" || phase.name === "paused") {
+        setPhase({ name: "playing", index: phase.index });
+      }
+      if (activeAudio.paused) {
+        setHeld(false);
+        void activeAudio.play().catch(() => {
+          const target = phaseIndexOf(phase) ?? scenes[0]?.index ?? 0;
+          void playAt(target);
+        });
+      }
+      return;
+    }
+
+    setHeld(false);
+    const target = phaseIndexOf(phase) ?? scenes[0]?.index ?? 0;
+    if (scenes.some((s) => s.index === target)) {
+      void playAt(target);
+    } else {
+      setPhase({ name: "idle" });
+    }
+  }, [phase, scenes, playAt]);
 
   const jump = useCallback(
     (index: number) => {
@@ -549,6 +674,7 @@ export function PremierePlayer({
 
   const replay = useCallback(() => {
     stopAudio();
+    setHeld(false);
     playedRef.current.clear();
     failedRef.current.clear();
     setNote(null);
@@ -560,11 +686,10 @@ export function PremierePlayer({
 
   if (scenes.length === 0) return null;
 
+  const currentIdx = phaseIndexOf(phase);
   const current =
-    phase.name === "playing" ||
-    phase.name === "loading-audio" ||
-    phase.name === "silent"
-      ? (scenes.find((scene) => scene.index === phase.index) ?? null)
+    currentIdx !== null
+      ? (scenes.find((scene) => scene.index === currentIdx) ?? null)
       : null;
   // A full LessonScene for the slide view, with the same stable id the
   // saved lesson will carry (`ai-<n>`) so picture seeds match it.
@@ -614,11 +739,13 @@ export function PremierePlayer({
             </span>
             {current ? (
               <span className="font-mono text-[11px] font-normal text-mist-400">
-                {phase.name === "playing"
-                  ? t.stateReading
-                  : phase.name === "silent"
-                    ? t.stateMuted
-                    : t.stateLoadingVoice}
+                {!audible
+                  ? t.stateMuted
+                  : phase.name === "playing"
+                    ? t.stateReading
+                    : phase.name === "loading-audio"
+                      ? t.stateLoadingVoice
+                      : ""}
               </span>
             ) : null}
           </div>
@@ -631,7 +758,7 @@ export function PremierePlayer({
               >
                 <RotateCcw className="h-3.5 w-3.5" /> {t.replay}
               </button>
-            ) : phase.name === "playing" || phase.name === "loading-audio" ? (
+            ) : (phase.name === "playing" || phase.name === "loading-audio") && !held ? (
               <button
                 type="button"
                 onClick={() => stopHere(current?.index ?? 0)}
@@ -639,7 +766,7 @@ export function PremierePlayer({
               >
                 <Pause className="h-3.5 w-3.5" /> {t.stopVoice}
               </button>
-            ) : held ? (
+            ) : held || phase.name === "paused" || phase.name === "silent" ? (
               <button
                 type="button"
                 onClick={resume}
@@ -671,7 +798,7 @@ export function PremierePlayer({
                 onChange={(event) => setAuto(event.target.checked)}
                 className="h-3.5 w-3.5 accent-emerald-400"
               />
-              <Volume2 className="h-3.5 w-3.5" /> {t.autoAdvance}
+              <SkipForward className="h-3.5 w-3.5" /> {t.autoAdvance}
             </label>
           </div>
         </div>
@@ -730,9 +857,7 @@ export function PremierePlayer({
           {[...scenes]
             .sort((a, b) => a.index - b.index)
             .map((scene) => {
-              const isCurrent =
-                (phase.name === "playing" || phase.name === "loading-audio") &&
-                phase.index === scene.index;
+              const isCurrent = currentIdx === scene.index;
               const heard = playedRef.current.has(scene.index);
               return (
                 <li key={scene.index}>

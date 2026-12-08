@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { Volume2, VolumeX, LoaderCircle } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useCallback, type MutableRefObject } from "react";
+import { ChevronDown, Volume2, VolumeX, LoaderCircle } from "lucide-react";
 import type { Timebase } from "@/hooks/useTimebase";
 import { sceneIndexAt, type Lesson } from "@/lib/lesson/types";
 import { detectLessonLanguage } from "@/lib/lesson/lesson-languages";
@@ -21,8 +21,8 @@ const COPY = {
     voiceTurnOff: "Turn off the AI teacher voice",
     voiceTurnOn: "Turn on the AI teacher voice (TTS)",
     voiceChipLabel: "Voice:",
-    voicePreparing: "preparing",
-    voiceTeaching: "Teaching",
+    voicePreparing: "Prep",
+    voiceTeaching: "Live",
     voiceOn: "On",
     voiceOff: "Off",
     voiceSelectLabel: "Choose narration voice",
@@ -33,9 +33,9 @@ const COPY = {
     voiceServerFallback: "Máy chủ không đọc được. Dùng giọng trình duyệt.",
     voiceTurnOff: "Tắt giọng đọc giáo viên AI",
     voiceTurnOn: "Bật giọng đọc giáo viên AI (TTS)",
-    voiceChipLabel: "Giọng đọc:",
-    voicePreparing: "đang chuẩn bị",
-    voiceTeaching: "Đang giảng bài",
+    voiceChipLabel: "Giọng:",
+    voicePreparing: "Đang tạo",
+    voiceTeaching: "Đang đọc",
     voiceOn: "Bật",
     voiceOff: "Tắt",
     voiceSelectLabel: "Chọn giọng đọc",
@@ -72,6 +72,10 @@ interface TeacherVoiceProps {
    */
   onNarration?: (update: NarrationUpdate) => void;
   onVoiceChange?: (voice: string) => void;
+  /** False while the opening loading modal is pre-warming voices so we don't double-fetch. */
+  ready?: boolean;
+  /** Optional shared narration cache populated by LessonLoadingModal. */
+  sharedCacheRef?: MutableRefObject<Map<string, CachedNarration>>;
 }
 
 /** One publication on the narration channel. */
@@ -125,7 +129,7 @@ function formatVoiceLabel(label: string, lang: "en" | "vi"): string {
 }
 
 /** One slide's synthesised narration, kept so it is never fetched twice. */
-interface CachedNarration {
+export interface CachedNarration {
   url: string;
   /** Per-word timings, empty when the server sent no boundaries. */
   words: WordMark[];
@@ -172,6 +176,8 @@ export function TeacherVoice({
   loopEnabled = false,
   onNarration,
   onVoiceChange,
+  ready = true,
+  sharedCacheRef,
 }: TeacherVoiceProps) {
   const t = useCopy(COPY);
   const currentLang = useLang();
@@ -236,10 +242,14 @@ export function TeacherVoice({
   volumeRef.current = timebase.volume;
   mutedRef.current = timebase.muted;
   const abortRef = useRef<AbortController | null>(null);
+  const voiceEpochRef = useRef(0);
+  const localCacheRef = useRef(new Map<string, CachedNarration>());
   /** sceneId|voice -> synthesised narration. Re-reading must not re-synthesise. */
-  const cacheRef = useRef(new Map<string, CachedNarration>());
+  const cacheRef = sharedCacheRef ?? localCacheRef;
   /** Prefetches already in flight, so warming never doubles up on one slide. */
   const warmingRef = useRef(new Set<string>());
+  /** Controllers for in-flight warmScene fetches so voice switches abort stale requests immediately. */
+  const warmControllersRef = useRef(new Map<string, AbortController>());
   /** rAF handle driving the subtitle highlight from the audio's own clock. */
   const trackFrameRef = useRef<number | null>(null);
   /** Interval handle for browser TTS position updates. */
@@ -281,11 +291,20 @@ export function TeacherVoice({
    * key when it settles, so waiting on the key alone can never hang past the
    * timeout — and a switch aborts through the same signal.
    */
+  const abortWarms = useCallback((keepVoice?: string) => {
+    for (const [key, controller] of warmControllersRef.current.entries()) {
+      if (keepVoice && key.endsWith(`|${keepVoice}`)) continue;
+      controller.abort();
+      warmControllersRef.current.delete(key);
+      warmingRef.current.delete(key);
+    }
+  }, []);
+
   const waitForWarm = useCallback(
-    async (key: string, signal: AbortSignal): Promise<CachedNarration | null> => {
+    async (key: string, signal: AbortSignal, epoch: number): Promise<CachedNarration | null> => {
       const start = Date.now();
       for (;;) {
-        if (signal.aborted) return null;
+        if (signal.aborted || epoch !== voiceEpochRef.current) return null;
         const hit = cacheRef.current.get(key);
         if (hit) return hit;
         // The warmer finished without caching: it failed, and waiting longer
@@ -295,7 +314,7 @@ export function TeacherVoice({
         await new Promise((resolve) => setTimeout(resolve, 250));
       }
     },
-    [],
+    [cacheRef],
   );
 
   useEffect(() => {
@@ -318,16 +337,24 @@ export function TeacherVoice({
   }, [lesson.title, lessonLanguage, voices]);
 
   useEffect(() => {
-    const cache = cacheRef.current;
-    const urls = Array.from(cache.values()).map((entry) => entry.url);
+    const ownedCache = localCacheRef.current;
+    const warmControllers = warmControllersRef.current;
+    const warming = warmingRef.current;
     return () => {
       stopTracking();
       abortRef.current?.abort();
+      for (const controller of warmControllers.values()) {
+        controller.abort();
+      }
+      warmControllers.clear();
+      warming.clear();
       audioRef.current?.pause();
-      urls.forEach((url) => URL.revokeObjectURL(url));
-      cache.clear();
+      for (const entry of ownedCache.values()) {
+        URL.revokeObjectURL(entry.url);
+      }
+      ownedCache.clear();
     };
-  }, []);
+  }, [stopTracking]);
 
   const pauseAudio = useCallback(() => {
     timebaseRef.current.setBuffering?.(false);
@@ -346,15 +373,19 @@ export function TeacherVoice({
     }
     setSpeaking(false);
     setLoading(false);
-    onVoiceState?.({ status: "idle", sceneIndex: null, sceneTitle: "", voice });
-  }, [onVoiceState, stopTracking, voice]);
+    onVoiceState?.({ status: "idle", sceneIndex: null, sceneTitle: "", voice: voiceRef.current });
+  }, [onVoiceState, stopTracking]);
 
   const stop = useCallback((reportVoice?: string) => {
+    voiceEpochRef.current += 1;
     timebaseRef.current.setBuffering?.(false);
     abortRef.current?.abort();
     abortRef.current = null;
     if (audioRef.current) {
       audioRef.current.pause();
+      audioRef.current.onplay = null;
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
       audioRef.current = null;
     }
     stopTracking();
@@ -369,8 +400,13 @@ export function TeacherVoice({
     setLoading(false);
     // The voice that is actually done, not the one from the closure: after a
     // switch the stale id would flash on the chip until the new fetch lands.
-    onVoiceState?.({ status: "idle", sceneIndex: null, sceneTitle: "", voice: reportVoice ?? voice });
-  }, [onVoiceState, stopTracking, voice]);
+    onVoiceState?.({
+      status: "idle",
+      sceneIndex: null,
+      sceneTitle: "",
+      voice: reportVoice ?? voiceRef.current,
+    });
+  }, [onVoiceState, stopTracking]);
 
   /** Hands a decoded narration to the player. */
   const play = useCallback(
@@ -385,7 +421,9 @@ export function TeacherVoice({
       sceneEnd = Number.POSITIVE_INFINITY,
       /** Full length of this slide; the pace fit scales the clip to it. */
       sceneDuration = Number.POSITIVE_INFINITY,
+      playedVoice?: string,
     ) => {
+      const activeVoice = playedVoice ?? voiceRef.current;
       const audioSeconds =
         entry.words.length > 0 ? entry.words[entry.words.length - 1].end : 0;
       const fitted = paceFitRate(audioSeconds, sceneDuration, rateRef.current);
@@ -459,14 +497,15 @@ export function TeacherVoice({
 
       audio.onplay = () => {
         setSpeaking(true);
+        setLoading(false);
         track(audio, sceneIndex);
-        onVoiceState?.({ status: "speaking", sceneIndex, sceneTitle, voice });
+        onVoiceState?.({ status: "speaking", sceneIndex, sceneTitle, voice: activeVoice });
       };
       audio.onended = () => {
         setSpeaking(false);
         setLoading(false);
         stopTracking();
-        onVoiceState?.({ status: "idle", sceneIndex: null, sceneTitle: "", voice });
+        onVoiceState?.({ status: "idle", sceneIndex: null, sceneTitle: "", voice: activeVoice });
         if (!loopEnabled) {
           const tb = timebaseRef.current;
           if (tb.playing) {
@@ -508,7 +547,7 @@ export function TeacherVoice({
         );
       }
     },
-    [onVoiceState, stopTracking, track, voice, t, loopEnabled],
+    [onVoiceState, stopTracking, track, t, loopEnabled],
   );
 
   const speak = useCallback(
@@ -526,15 +565,18 @@ export function TeacherVoice({
       sceneEnd = Number.POSITIVE_INFINITY,
       explicitVoice?: string,
     ) => {
+      const myEpoch = voiceEpochRef.current;
       const voiceToUse = explicitVoice || voiceRef.current;
-      const key = `${sceneId}|${voiceToUse}`;
+      const key = `${lesson.id}|${sceneId}|${voiceToUse}`;
       const cached = cacheRef.current.get(key);
+
+      abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
 
       if (cached) {
         timebaseRef.current.setBuffering?.(false);
-        play(cached, sceneIndex, sceneTitle, text, startAt, sceneEnd, sceneSeconds);
+        play(cached, sceneIndex, sceneTitle, text, startAt, sceneEnd, sceneSeconds, voiceToUse);
         return;
       }
 
@@ -544,13 +586,13 @@ export function TeacherVoice({
       if (warmingRef.current.has(key)) {
         setLoading(true);
         onVoiceState?.({ status: "preparing", sceneIndex, sceneTitle, voice: voiceToUse });
-        const rode = await waitForWarm(key, controller.signal);
+        const rode = await waitForWarm(key, controller.signal, myEpoch);
         timebaseRef.current.setBuffering?.(false);
+        if (controller.signal.aborted || myEpoch !== voiceEpochRef.current) return;
         if (rode) {
-          play(rode, sceneIndex, sceneTitle, text, startAt, sceneEnd, sceneSeconds);
+          play(rode, sceneIndex, sceneTitle, text, startAt, sceneEnd, sceneSeconds, voiceToUse);
           return;
         }
-        if (controller.signal.aborted) return;
       }
 
       warmingRef.current.add(key);
@@ -568,7 +610,7 @@ export function TeacherVoice({
           body: JSON.stringify({ text, voice: voiceToUse, language: lessonLanguage }),
           signal: controller.signal,
         });
-        if (controller.signal.aborted) {
+        if (controller.signal.aborted || myEpoch !== voiceEpochRef.current) {
           release();
           return;
         }
@@ -580,17 +622,17 @@ export function TeacherVoice({
 
         const words = await decodeWordMarks(response.headers.get("x-tts-words"));
         const blob = await response.blob();
-        if (controller.signal.aborted) {
+        if (controller.signal.aborted || myEpoch !== voiceEpochRef.current) {
           release();
           return;
         }
         const entry: CachedNarration = { url: URL.createObjectURL(blob), words };
         cacheRef.current.set(key, entry);
         release();
-        play(entry, sceneIndex, sceneTitle, text, startAt, sceneEnd, sceneSeconds);
+        play(entry, sceneIndex, sceneTitle, text, startAt, sceneEnd, sceneSeconds, voiceToUse);
       } catch (error) {
         release();
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || myEpoch !== voiceEpochRef.current) return;
         setLoading(false);
         if (error instanceof Error && error.name === "AbortError") return;
         setNotice(t.voiceServerFallback);
@@ -630,7 +672,7 @@ export function TeacherVoice({
         );
       }
     },
-    [lessonLanguage, onVoiceState, play, stop, stopTracking, t, waitForWarm],
+    [cacheRef, lesson.id, lessonLanguage, onVoiceState, play, stopTracking, t, waitForWarm],
   );
 
   /**
@@ -639,68 +681,65 @@ export function TeacherVoice({
    * Shared by the prefetch below (current slide, before the first play) and
    * the lookahead (next slides, while playing). The guards make double work
    * impossible: a slide already cached or already being warmed is skipped, and
-   * the in-flight set is cleared even when the fetch fails.
+   * each warm is abortable when the user switches voices mid-lesson.
    */
   const warmScene = useCallback(
     (index: number, explicitVoice?: string) => {
       const scene = lesson.scenes[index];
       if (!scene?.narration) return;
       const voiceToUse = explicitVoice || voiceRef.current;
-      const key = `${scene.id}|${voiceToUse}`;
+      const key = `${lesson.id}|${scene.id}|${voiceToUse}`;
       if (cacheRef.current.has(key) || warmingRef.current.has(key)) return;
 
+      const controller = new AbortController();
+      warmControllersRef.current.set(key, controller);
       warmingRef.current.add(key);
       fetch("/api/tts", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ text: scene.narration, voice: voiceToUse, language: lessonLanguage }),
+        signal: controller.signal,
       })
         .then(async (response) => {
-          if (response.ok) {
+          if (response.ok && !controller.signal.aborted) {
             // Timings are warmed too, otherwise the next slide would come back
             // without a highlight even though the server sent one.
             const words = await decodeWordMarks(response.headers.get("x-tts-words"));
-            cacheRef.current.set(key, {
-              url: URL.createObjectURL(await response.blob()),
-              words,
-            });
+            if (!controller.signal.aborted && !cacheRef.current.has(key)) {
+              cacheRef.current.set(key, {
+                url: URL.createObjectURL(await response.blob()),
+                words,
+              });
+            }
           }
         })
         .catch(() => {
           // Warming is best effort; the real request retries on its own.
         })
-        .finally(() => warmingRef.current.delete(key));
+        .finally(() => {
+          warmControllersRef.current.delete(key);
+          warmingRef.current.delete(key);
+        });
     },
-    [lesson.scenes, lessonLanguage],
+    [cacheRef, lesson.id, lesson.scenes, lessonLanguage],
   );
 
   /**
-   * Prefetches the current slide as soon as the lesson loads.
-   *
-   * The old behaviour only warmed while playing, so the very first press of
-   * play always paid a full cold synthesis (tens of seconds) on slide 0. This
-   * moves that work to the moment the deck opens, when the student is still
-   * reading the title — by the time they press play, slide 0 is usually a
-   * cache hit.
+   * Prefetches the current slide once the lesson loading modal finishes.
    */
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !ready) return;
     warmScene(activeSceneIndex);
-  }, [activeSceneIndex, enabled, lesson.scenes, voice, warmScene]);
+  }, [activeSceneIndex, enabled, lesson.scenes, ready, voice, warmScene]);
 
   /**
    * Warms the next two slides' audio while the current one is playing.
-   *
-   * Synthesis is seconds of latency; without this a presenter reaches the next
-   * slide and hears nothing. Two slides instead of one because a short slide
-   * can finish before the single lookahead lands. Cached hits are free, and
-   * misses only move work earlier rather than adding to it.
    */
   useEffect(() => {
-    if (!enabled || !timebase.playing) return;
+    if (!enabled || !ready || !timebase.playing) return;
     warmScene(activeSceneIndex + 1);
     warmScene(activeSceneIndex + 2);
-  }, [activeSceneIndex, enabled, lesson.scenes, timebase.playing, voice, warmScene]);
+  }, [activeSceneIndex, enabled, lesson.scenes, ready, timebase.playing, voice, warmScene]);
 
   /**
    * Everything the playhead subscription needs, published after `speak` exists.
@@ -819,15 +858,18 @@ export function TeacherVoice({
   // new lesson is narrated from its first scene instead of staying silent.
   // Depends on the id only, so picking a voice by hand never gets clobbered.
   useEffect(() => {
-    setVoice(pickVoice(lesson.voice ?? DEFAULT_VOICE, lesson.title, lessonLanguage));
+    const initial = pickVoice(lesson.voice ?? DEFAULT_VOICE, lesson.title, lessonLanguage);
+    voiceRef.current = initial;
+    setVoice(initial);
     lastSpokenSceneRef.current = null;
     lastSeenTimeRef.current = null;
     setNotice(null);
-    stop();
+    abortWarms();
+    stop(initial);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lesson.id, lessonLanguage]);
 
-  // Switching voice immediately stops old audio and starts new voice
+  // Switching voice immediately cancels stale warms/fetches and switches cleanly
   const changeVoice = (next: string) => {
     voiceRef.current = next;
     setVoice(next);
@@ -835,18 +877,18 @@ export function TeacherVoice({
     lastSpokenSceneRef.current = null;
     lastSeenTimeRef.current = null;
     setNotice(null);
+    abortWarms(next);
     stop(next);
 
-    // Pre-warm the current and next scenes with the newly selected voice
-    warmScene(activeSceneIndex, next);
-    warmScene(activeSceneIndex + 1, next);
-
     // If deck is currently playing, immediately start reading the current scene with the new voice
-    if (timebase.playing) {
+    // directly via speak() (without pre-warming the same scene first, which would stall on waitForWarm).
+    if (timebaseRef.current.playing) {
       const scene = lesson.scenes[activeSceneIndex];
+      warmScene(activeSceneIndex + 1, next);
       if (scene?.narration) {
         lastSpokenSceneRef.current = activeSceneIndex;
-        const offset = Math.max(0, timebase.timeRef.current - scene.start);
+        lastSeenTimeRef.current = timebaseRef.current.timeRef.current;
+        const offset = Math.max(0, timebaseRef.current.timeRef.current - scene.start);
         const startAt = offset <= 0.35 ? 0 : offset;
         void speak(
           scene.narration,
@@ -859,6 +901,8 @@ export function TeacherVoice({
           next,
         );
       }
+    } else {
+      warmScene(activeSceneIndex, next);
     }
   };
 
@@ -875,24 +919,23 @@ export function TeacherVoice({
   };
 
   return (
-    /* min-w-0 + flex-wrap: at 390px this group was the one thing in the
-       toolbar that could not wrap, and it pushed the whole page 19px wide
-       (the export group next to it already wrapped this way). */
-    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+    /* min-w-0 + flex-wrap: grouped into one compact pill so voice toggle and
+       selector read as one control instead of two competing boxes. */
+    <div className="inline-flex min-w-0 max-w-full flex-nowrap items-center gap-0.5 rounded-xl border border-ink-700/80 bg-ink-900/60 p-0.5">
       <button
         type="button"
         onClick={toggle}
-        className={`chip transition-colors ${
+        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-semibold transition-colors ${
           enabled
-            ? "border-brand-500 bg-brand-500/15 text-brand-100"
-            : "border-ink-700 bg-ink-900/60 text-mist-500 hover:text-mist-300"
+            ? "bg-brand-500/15 text-brand-200"
+            : "text-mist-400 hover:text-mist-200"
         }`}
         title={enabled ? t.voiceTurnOff : t.voiceTurnOn}
       >
         {loading ? (
           <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
         ) : enabled ? (
-          <Volume2 className={`h-3.5 w-3.5 ${speaking ? "animate-pulse text-gold-300" : ""}`} />
+          <Volume2 className={`h-3.5 w-3.5 ${speaking ? "animate-pulse text-gold-300" : "text-brand-300"}`} />
         ) : (
           <VolumeX className="h-3.5 w-3.5" />
         )}
@@ -903,26 +946,32 @@ export function TeacherVoice({
       </button>
 
       {enabled && (
-        <>
+        <div className="relative inline-flex min-w-0 items-center justify-center border-l border-ink-700/70 px-2 py-1 text-xs font-medium text-mist-200 hover:text-mist-50 transition-colors">
           <label className="sr-only" htmlFor="tts-voice">
             {t.voiceSelectLabel}
           </label>
+          <span className="pointer-events-none flex min-w-0 items-center justify-center gap-1 text-center">
+            <span className="max-w-[7.5rem] truncate xl:max-w-[9.5rem]">
+              {formatVoiceLabel(voices.find((v) => v.id === voice)?.label ?? voice, currentLang)}
+            </span>
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-mist-400" aria-hidden="true" />
+          </span>
           <select
             id="tts-voice"
             value={voice}
             onChange={(e) => changeVoice(e.target.value)}
             title={notice ?? t.voiceSelectTitle}
-            /* A native select sizes to its longest option; capped so one long
-               voice name cannot widen the toolbar past the screen again. */
-            className="chip max-w-full border-ink-700 bg-ink-900/60 text-mist-300 hover:text-mist-100"
+            /* Overlaid native select keeps accessibility while letting the visible
+               label + chevron sit cleanly centered without platform select gaps. */
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
           >
             {voices.map((v) => (
-              <option key={v.id} value={v.id}>
+              <option key={v.id} value={v.id} className="bg-ink-900 text-mist-100">
                 {formatVoiceLabel(v.label, currentLang)}
               </option>
             ))}
           </select>
-        </>
+        </div>
       )}
     </div>
   );

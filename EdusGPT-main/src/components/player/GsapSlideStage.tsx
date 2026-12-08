@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Pause, Play } from "lucide-react";
 import { ensureGsap } from "@/lib/gsap";
 import type { Timebase } from "@/hooks/useTimebase";
 import { sceneIndexAt, sceneKindLabel, lessonUiLang, defaultSlideLayout, type Lesson, type SlideLayout } from "@/lib/lesson/types";
@@ -65,6 +66,10 @@ interface GsapSlideStageProps {
    * deck on a frozen slide for the rest of the file.
    */
   recording?: boolean;
+  /** Whether the running karaoke subtitle is visible. */
+  showSubtitles?: boolean;
+  /** Transient centered Play/Pause bezel feedback shown when toggling playback. */
+  playFeedback?: { kind: "play" | "pause"; key: number } | null;
 }
 
 /**
@@ -82,13 +87,14 @@ export function GsapSlideStage({
   narration,
   playing,
   recording = false,
+  showSubtitles = true,
+  playFeedback = null,
 }: GsapSlideStageProps) {
   const t = useCopy(COPY);
   const lang = useLang();
   const stageRef = useRef<HTMLDivElement>(null);
   const timelineRef = useRef<gsap.core.Timeline | null>(null);
   const fillRef = useRef<HTMLDivElement>(null);
-  const clockRef = useRef<HTMLSpanElement>(null);
   const directionRef = useRef<HTMLSpanElement>(null);
   /**
    * The playhead writes its status word straight into `directionRef` from a
@@ -375,7 +381,8 @@ export function GsapSlideStage({
      * behaviour a presenter expects.
      */
     const first = scenes[0];
-    if (first) {
+    const atOpener = timebase.timeRef.current < (lesson.scenes[0]?.duration ?? 0.5);
+    if (first && atOpener) {
       const firstCard = first.querySelector(".scene-card");
       const firstTitle = first.querySelector(".scene-title");
       const firstSub = first.querySelector(".scene-sub");
@@ -400,10 +407,10 @@ export function GsapSlideStage({
       timelineRef.current = null;
       tl.kill();
     };
-    // `timebase` is deliberately not a dependency: rebuilding on every playhead
-    // tick would destroy the very timeline we are scrubbing.
+    // `timebase` and `lesson.voice` are deliberately excluded: rebuilding on every
+    // voice switch or playhead tick destroys the timeline mid-playback.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lesson]);
+  }, [lesson.id, lesson.duration, lesson.fps, lesson.motion, lesson.scenes]);
 
   // --- follow the shared playhead ------------------------------------------
   // `subscribe`/`timeRef` are stable; the `timebase` object is fresh every
@@ -438,9 +445,6 @@ export function GsapSlideStage({
       // over `transform` and left this rail permanently empty.
       if (fillRef.current) {
         fillRef.current.style.scale = `${Math.min(Math.max(time / total, 0), 1)} 1`;
-      }
-      if (clockRef.current) {
-        clockRef.current.textContent = `${formatClock(time, false)} / ${formatClock(total, false)}`;
       }
       if (directionRef.current) {
         const delta = time - previous;
@@ -484,13 +488,19 @@ export function GsapSlideStage({
     const stage = stageRef.current;
     if (!stage) return;
 
+    let rafId = 0;
     const fit = () => {
       stage.querySelectorAll<HTMLElement>(".scene-card").forEach((card) => {
         const content = card.querySelector<HTMLElement>(".scene-fit");
         if (!content) return;
 
+        // Always reset previous crowding/scale state before re-measuring, so entering
+        // fullscreen or resizing clears stale `data-crowded` scrollbars cleanly.
+        card.removeAttribute("data-crowded");
         content.style.transform = "none";
         content.style.width = "";
+        content.style.maxHeight = "";
+        content.style.overflowY = "";
 
         const style = getComputedStyle(card);
         const available =
@@ -498,85 +508,74 @@ export function GsapSlideStage({
           parseFloat(style.paddingTop) -
           parseFloat(style.paddingBottom);
         /*
-         * The rendered height, not `scrollHeight`.
-         *
-         * A flex container's border box is its children's heights plus their gaps
-         * and their margins, and `scrollHeight` does not report that — the rule
-         * between the heading and the list carries a `margin-top` sized in percent
-         * of the slide's width, and going by `scrollHeight` understated the real
-         * height by ~15px. That is enough to put the last table row under the
-         * subtitle while the arithmetic claimed everything fitted. The transform
-         * was reset a line above, so this is the unscaled height.
-         *
-         * And the `max-height: 100%` cap has to come off before that height can
-         * be taken at all: with the cap on, the box can never report more than the
-         * room it was given, so a slide whose blocks add up to more than that
-         * measured as a perfect fit and nothing was scaled — which is how a long
-         * table ended up printed through the caption.
+         * Measure the natural un-capped, un-scaled layout height of `.scene-fit`
+         * (`offsetHeight` / `scrollHeight` ignore parent GSAP transforms) so every
+         * child keeps its true flow height and never collapses upward over `.scene-head`.
          */
-        const cap = content.style.maxHeight;
         content.style.maxHeight = "none";
-        const natural = content.getBoundingClientRect().height;
-        content.style.maxHeight = cap;
+        const natural = Math.max(content.offsetHeight, content.scrollHeight);
         if (natural <= available || available <= 0) {
-          card.removeAttribute("data-crowded");
+          content.style.maxHeight = "";
           return;
         }
 
-        // Two things are being absorbed here. A safety factor, because the
-        // measurement is taken before the width compensation below is applied and
-        // a slide that is 99% full should still leave the subtitle its air. And
-        // the 0.6 floor, past which the type stops being readable — a slide that
-        // needs shrinking that badly is a lesson-generation problem the prompt
-        // already warns about, not something to paper over here.
-        const scale = Math.max(0.6, (available * 0.98) / natural);
+        const scale = Math.max(0.52, (available * 0.98) / natural);
         content.style.transformOrigin = "top center";
-        content.style.transform = `scale(${scale})`;
-        // Past that floor there is no scale left to give, so the tables and
-        // diagrams get a box of their own and scroll inside it. Nothing is lost
-        // and the caption keeps its air.
-        if (scale * natural > available) {
-          card.setAttribute("data-crowded", "true");
-          /*
-           * Capping the tables changes the height, so the scale is taken again
-           * over what is actually left. Without this second pass the slide kept
-           * the scale it was given for the uncapped height, and the block that had
-           * just been shrunk still reached past the caption — the arithmetic was
-           * right about a layout that no longer existed.
-           */
-          content.style.transform = "none";
-          const capped = content.getBoundingClientRect().height;
-          if (capped > available) {
-            content.style.transform = `scale(${Math.max(0.5, (available * 0.98) / capped)})`;
-          }
+        if (scale * natural <= available) {
+          // Keep `maxHeight: "none"` while `transform: scale()` fits `natural` inside
+          // `available`: restoring `max-height: 100%` here would squeeze flex children
+          // before scaling and leave empty space below a compressed header/body overlap.
+          content.style.transform = `scale(${scale})`;
+          return;
         }
-        // No width compensation here, and the reason is worth keeping: widening
-        // the column to `100 / scale` percent does undo the narrowing, but the
-        // children are sized in percentages of it — a heading capped at `86%`
-        // then measured 114% of the card and ran off the side. A slide that is
-        // scaled also reads as a slide pulled back a little, which is honest
-        // about what happened; a heading hanging over the edge is not.
+
+        // Still taller than `available` even at the 0.52 floor: cap tables/zoom boxes via
+        // `data-crowded` and re-measure before falling back to scrolling.
+        card.setAttribute("data-crowded", "true");
+        const capped = Math.max(content.offsetHeight, content.scrollHeight);
+        const finalScale = Math.max(0.52, Math.min(1, (available * 0.98) / capped));
+        if (finalScale * capped <= available + 1) {
+          content.style.overflowY = "visible";
+          content.style.transform = `scale(${finalScale})`;
+        } else {
+          content.style.maxHeight = `${Math.floor(available / finalScale)}px`;
+          content.style.transform = `scale(${finalScale})`;
+        }
+      });
+    };
+
+    const scheduleFit = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        fit();
       });
     };
 
     fit();
-    // The stage and every card on it, not just the stage: the slide is sized from
-    // the window, so the card can change height while the stage around it stays
-    // exactly as tall — and then the answer this pass computes is stale, which is
-    // how a full slide kept printing its last table row through the caption.
-    const observer = new ResizeObserver(fit);
+    let cancelled = false;
+    void document.fonts?.ready.then(() => {
+      if (!cancelled) scheduleFit();
+    });
+
+    // Observe the stage, every card, and every `.scene-fit` direct child so
+    // late-settling figures, quizzes, or fonts trigger re-fitting without loops.
+    const observer = new ResizeObserver(scheduleFit);
     observer.observe(stage);
     stage.querySelectorAll<HTMLElement>(".scene-card").forEach((card) => observer.observe(card));
-    stage.addEventListener("load", fit, true);
+    stage.querySelectorAll<HTMLElement>(".scene-fit > *").forEach((child) => observer.observe(child));
+    stage.addEventListener("load", scheduleFit, true);
     return () => {
+      cancelled = true;
+      if (rafId) cancelAnimationFrame(rafId);
       observer.disconnect();
-      stage.removeEventListener("load", fit, true);
+      stage.removeEventListener("load", scheduleFit, true);
     };
-  }, [lesson]);
+  }, [lesson.id, lesson.scenes, lesson.theme, lesson.pattern]);
 
   return (
-    <div className="panel overflow-hidden">
-      <div className="stage-bar flex flex-wrap items-center justify-between gap-3 border-b border-ink-800 bg-ink-850/70 px-4 py-2.5">
+    <div className="panel overflow-hidden bg-ink-950/70">
+      <div className="stage-bar flex flex-wrap items-center justify-between gap-3 border-b border-ink-800 bg-ink-850/70 px-3.5 py-1.5">
         <div className="flex items-center gap-2.5">
           <span className="flex items-center gap-1.5">
             <span
@@ -591,15 +590,12 @@ export function GsapSlideStage({
         </div>
         <div className="flex items-center gap-3 font-mono text-xs text-mist-400">
           <span ref={directionRef}>⏸ {t.stagePaused}</span>
-          <span ref={clockRef} className="tabular-nums text-brand-600 dark:text-brand-300 font-semibold">
-            00:00.0 / 00:00.0
-          </span>
         </div>
       </div>
 
       <div
         ref={stageRef}
-        className="slide-fitted overflow-hidden"
+        className="slide-fitted overflow-hidden ring-1 ring-ink-700/40"
         // The paper, not a dashboard. The theme is a lesson-level choice made
         // when the lesson was written, and it is the one thing that has to be on
         // this node: every colour below resolves through the variables it sets.
@@ -667,7 +663,7 @@ export function GsapSlideStage({
           const isSplit = shouldSplit;
 
           const text = (
-            <div className="scene-content-text w-full space-y-3">
+            <div className="scene-content-text w-full min-w-0 space-y-3">
               {scene.bullets.length > 0 ? (
                 <ul
                   className={`scene-body relative z-10 grid w-full gap-2.5 sm:gap-3 ${
@@ -678,7 +674,7 @@ export function GsapSlideStage({
                 >
                   {scene.bullets.map((bullet, bulletIndex) => (
                     <li
-                      key={bullet}
+                      key={`${bulletIndex}-${bullet}`}
                       className="scene-bullet flex items-baseline gap-[1.5cqw] leading-relaxed"
                     >
                       <span className="scene-bullet-index tabular-nums">
@@ -713,7 +709,7 @@ export function GsapSlideStage({
           );
 
           const figure = (
-            <div className="scene-figure-container w-full flex items-center justify-center min-h-0">
+            <div className="scene-figure-container w-full min-w-0 flex items-center min-h-0">
               {scene.kind === "simulation3d" || scene.simulation3d ? (
                 <div className="scene-interactive-panel relative z-10 my-2 w-full">
                   <InteractiveSimulation config={scene.simulation3d} />
@@ -796,40 +792,40 @@ export function GsapSlideStage({
               </header>
 
               {isSplit ? (
-                <div className="scene-split relative z-10 grid w-full max-w-[92%] items-center gap-x-[5%] sm:grid-cols-2 flex-1 min-h-0 my-auto">
+                <div className="scene-split relative z-10 grid w-full max-w-[92%] gap-x-[5%] sm:grid-cols-2 shrink-0 my-auto">
                   {layout === "image-left" ? (
                     <>
-                      <div className="scene-split-figure flex items-center justify-center min-h-0 w-full">
+                      <div className="scene-split-figure flex items-center min-h-0 min-w-0 w-full">
                         {figure}
                       </div>
-                      <div className="scene-split-text flex flex-col justify-center min-h-0 w-full">
+                      <div className="scene-split-text flex flex-col min-h-0 min-w-0 w-full">
                         {text}
                       </div>
                     </>
                   ) : (
                     <>
-                      <div className="scene-split-text flex flex-col justify-center min-h-0 w-full">
+                      <div className="scene-split-text flex flex-col min-h-0 min-w-0 w-full">
                         {text}
                       </div>
-                      <div className="scene-split-figure flex items-center justify-center min-h-0 w-full">
+                      <div className="scene-split-figure flex items-center min-h-0 min-w-0 w-full">
                         {figure}
                       </div>
                     </>
                   )}
                 </div>
               ) : scene.kind === "quiz" && scene.quiz ? (
-                <div className="scene-quiz-stage flex flex-col justify-center flex-1 min-h-0 w-full my-auto px-[2%]">
+                <div className="scene-quiz-stage flex flex-col shrink-0 w-full min-w-0 my-auto px-[2%]">
                   {figure}
                 </div>
               ) : layout === "full-figure" ? (
-                <div className="scene-full-figure relative z-10 flex flex-col items-center justify-center flex-1 min-h-0 w-full max-w-[92%] mx-auto my-auto space-y-2">
-                  <div className="w-full flex justify-center min-h-0">{figure}</div>
+                <div className="scene-full-figure relative z-10 flex flex-col items-center shrink-0 w-full max-w-[92%] min-w-0 mx-auto my-auto space-y-2">
+                  <div className="w-full min-w-0 flex justify-center min-h-0">{figure}</div>
                   {scene.bullets.length > 0 && scene.bullets.length <= 2 ? (
-                    <div className="w-full opacity-90">{text}</div>
+                    <div className="w-full min-w-0 opacity-90">{text}</div>
                   ) : null}
                 </div>
               ) : (
-                <div className="scene-standard-body relative z-10 flex flex-col justify-start flex-1 min-h-0 w-full space-y-3">
+                <div className="scene-standard-body relative z-10 flex flex-col justify-start shrink-0 w-full min-w-0 space-y-3">
                   {text}
                   {hasFigure && figure}
                 </div>
@@ -864,7 +860,7 @@ export function GsapSlideStage({
           being read, not watched — the highlight is only useful while the voice
           is moving through the sentence.
         */}
-        {activeSceneData?.narration ? (
+        {showSubtitles && activeSceneData?.narration ? (
           <div
             className="pointer-events-none absolute inset-x-0 z-20 flex justify-center px-[4%] transition-opacity duration-200 opacity-100"
             style={{ bottom: "calc(var(--slide-caption-track) * 0.12)" }}
@@ -891,6 +887,22 @@ export function GsapSlideStage({
           enabled={lesson.showPointer !== false}
           colorRgb={pointerColorToRgb(lesson.pointerColor)}
         />
+
+        {playFeedback ? (
+          <div
+            key={playFeedback.key}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
+          >
+            <div className="animate-play-bezel flex h-16 w-16 items-center justify-center rounded-full border border-white/20 bg-black/65 text-white shadow-2xl backdrop-blur-[2px] sm:h-20 sm:w-20">
+              {playFeedback.kind === "play" ? (
+                <Play className="h-8 w-8 translate-x-[2px] fill-current sm:h-9 sm:w-9" />
+              ) : (
+                <Pause className="h-8 w-8 fill-current sm:h-9 sm:w-9" />
+              )}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <div className="stage-rail relative h-1 w-full bg-ink-800">

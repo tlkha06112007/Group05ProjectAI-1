@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Tags,
   Plus,
@@ -17,6 +17,7 @@ import {
   DEFAULT_SUBJECT_TAGS,
   getTagIconComponent,
   getTagColorConfig,
+  saveDismissedTagKeys,
 } from "@/lib/library/subject-tags";
 
 interface ManageTagsModalProps {
@@ -38,30 +39,47 @@ export function ManageTagsModal({
   const [newLabelVi, setNewLabelVi] = useState("");
   const [newLabelEn, setNewLabelEn] = useState("");
   const [newQuery, setNewQuery] = useState("");
+  const [isQueryEdited, setIsQueryEdited] = useState(false);
   const [newIconName, setNewIconName] = useState("BookOpen");
   const [newColor, setNewColor] = useState<string>("sky");
   const [activeColorPickerTagId, setActiveColorPickerTagId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (isOpen) {
+      setCurrentTags(tags);
+    }
+  }, [isOpen, tags]);
+
   if (!isOpen) return null;
 
-  const handleAddTag = (e: React.FormEvent) => {
-    e.preventDefault();
-    const vi = newLabelVi.trim();
+  const tryCommitPendingTag = (): boolean => {
+    const rawVi = newLabelVi.trim();
+    const rawEn = newLabelEn.trim();
+    const vi = rawVi || rawEn;
+    const en = rawEn || rawVi;
     if (!vi) {
       setError(lang === "vi" ? "Vui lòng nhập tên thẻ môn học." : "Please enter a tag name.");
-      return;
+      return false;
     }
 
-    // Check duplicate
-    if (currentTags.some((t) => t.label.toLowerCase() === vi.toLowerCase())) {
-      setError(lang === "vi" ? `Thẻ "${vi}" đã tồn tại.` : `Tag "${vi}" already exists.`);
-      return;
+    const displayName = lang === "en" ? en : vi;
+    const isDuplicate = currentTags.some(
+      (t) =>
+        t.label.toLowerCase() === vi.toLowerCase() ||
+        (t.labelEn && t.labelEn.toLowerCase() === en.toLowerCase()),
+    );
+    if (isDuplicate) {
+      setError(
+        lang === "vi"
+          ? `Thẻ "${displayName}" đã tồn tại.`
+          : `Tag "${displayName}" already exists.`,
+      );
+      return false;
     }
 
-    const en = newLabelEn.trim() || vi;
-    const query = newQuery.trim() || vi;
-    const id = `custom_${Date.now()}_${vi.toLowerCase().replace(/[^a-z0-9]/g, "")}`;
+    const query = (isQueryEdited ? newQuery.trim() : displayName) || displayName;
+    const id = `custom_${Date.now()}_${displayName.toLowerCase().replace(/[^a-z0-9]/g, "") || "tag"}`;
 
     const newTag: SubjectTag = {
       id,
@@ -81,9 +99,23 @@ export function ManageTagsModal({
     setNewLabelVi("");
     setNewLabelEn("");
     setNewQuery("");
+    setIsQueryEdited(false);
     setNewIconName("BookOpen");
     setNewColor("sky");
     setError(null);
+    return true;
+  };
+
+  const handleAddTag = (e: React.FormEvent) => {
+    e.preventDefault();
+    tryCommitPendingTag();
+  };
+
+  const handleDone = () => {
+    if (newLabelVi.trim() || newLabelEn.trim()) {
+      if (!tryCommitPendingTag()) return;
+    }
+    onClose();
   };
 
   const handleUpdateTagColor = (tagId: string, colorId: string) => {
@@ -102,6 +134,7 @@ export function ManageTagsModal({
   };
 
   const handleResetDefaults = () => {
+    saveDismissedTagKeys(new Set());
     setCurrentTags(DEFAULT_SUBJECT_TAGS);
     onSaveTags(DEFAULT_SUBJECT_TAGS);
     setError(null);
@@ -109,6 +142,11 @@ export function ManageTagsModal({
 
   const previewColorCfg = getTagColorConfig(newColor);
   const PreviewIcon = getTagIconComponent(newIconName);
+  const pendingDisplayName =
+    lang === "en"
+      ? newLabelEn.trim() || newLabelVi.trim()
+      : newLabelVi.trim() || newLabelEn.trim();
+  const hasPendingName = Boolean(newLabelVi.trim() || newLabelEn.trim());
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
@@ -277,29 +315,40 @@ export function ManageTagsModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label className="text-[11px] font-medium text-mist-300">
-                  {lang === "vi" ? "Tên thẻ (Tiếng Việt) *" : "Tag Name (Vietnamese) *"}
+                  {lang === "vi" ? "Tên thẻ (Tiếng Việt)" : "Tag Name (Vietnamese)"}
                 </label>
                 <input
                   type="text"
                   value={newLabelVi}
                   onChange={(e) => {
-                    setNewLabelVi(e.target.value);
-                    if (!newQuery) setNewQuery(e.target.value);
+                    const nextVal = e.target.value;
+                    setNewLabelVi(nextVal);
+                    setError(null);
+                    if (!isQueryEdited) {
+                      setNewQuery(nextVal || newLabelEn);
+                    }
                   }}
-                  placeholder={lang === "vi" ? "VD: Địa lý, Triết học..." : "e.g. Geography..."}
+                  placeholder={lang === "vi" ? "VD: Địa lý, Triết học..." : "e.g. Âm nhạc, Địa lý..."}
                   className="w-full rounded-xl border border-ink-800 bg-ink-900 px-3 py-2 text-xs text-mist-100 placeholder:text-mist-500 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
                 />
               </div>
 
               <div className="space-y-1">
                 <label className="text-[11px] font-medium text-mist-300">
-                  {lang === "vi" ? "Tên tiếng Anh (Tùy chọn)" : "English Name (Optional)"}
+                  {lang === "vi" ? "Tên tiếng Anh (Tùy chọn)" : "Tag Name (English)"}
                 </label>
                 <input
                   type="text"
                   value={newLabelEn}
-                  onChange={(e) => setNewLabelEn(e.target.value)}
-                  placeholder="e.g. Geography, Philosophy..."
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setNewLabelEn(nextVal);
+                    setError(null);
+                    if (!isQueryEdited) {
+                      setNewQuery(lang === "en" ? nextVal || newLabelVi : newLabelVi || nextVal);
+                    }
+                  }}
+                  placeholder="e.g. Geography, Philosophy, Musics..."
                   className="w-full rounded-xl border border-ink-800 bg-ink-900 px-3 py-2 text-xs text-mist-100 placeholder:text-mist-500 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
                 />
               </div>
@@ -307,12 +356,16 @@ export function ManageTagsModal({
 
             <div className="space-y-1">
               <label className="text-[11px] font-medium text-mist-300">
-                {lang === "vi" ? "Từ khóa tìm kiếm (Query)" : "Search Query"}
+                {lang === "vi" ? "Từ khóa khớp thẻ (Query)" : "Tag Match Keyword"}
               </label>
               <input
                 type="text"
                 value={newQuery}
-                onChange={(e) => setNewQuery(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setNewQuery(val);
+                  setIsQueryEdited(val.trim().length > 0);
+                }}
                 placeholder={lang === "vi" ? "VD: Địa lý (hoặc để trống sẽ tự lấy tên thẻ)" : "Search keyword..."}
                 className="w-full rounded-xl border border-ink-800 bg-ink-900 px-3 py-2 text-xs text-mist-100 placeholder:text-mist-500 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
               />
@@ -418,7 +471,7 @@ export function ManageTagsModal({
                 {/* Default Unselected Pill */}
                 <div className="inline-flex items-center gap-1.5 rounded-lg border border-ink-800 bg-ink-900/60 px-3 py-1.5 text-xs text-mist-300">
                   <PreviewIcon className={`h-3.5 w-3.5 ${previewColorCfg.accentClass}`} />
-                  <span>{newLabelVi.trim() || (lang === "vi" ? "Tên thẻ" : "Tag Name")}</span>
+                  <span>{pendingDisplayName || (lang === "vi" ? "Tên thẻ" : "Tag Name")}</span>
                 </div>
 
                 {/* Selected Active Pill */}
@@ -426,7 +479,7 @@ export function ManageTagsModal({
                   className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold ${previewColorCfg.activePillClass}`}
                 >
                   <PreviewIcon className="h-3.5 w-3.5 text-white" />
-                  <span>{newLabelVi.trim() || (lang === "vi" ? "Tên thẻ (Đang chọn)" : "Selected Tag")}</span>
+                  <span>{pendingDisplayName || (lang === "vi" ? "Tên thẻ (Đang chọn)" : "Selected Tag")}</span>
                 </div>
               </div>
             </div>
@@ -440,7 +493,7 @@ export function ManageTagsModal({
             <div className="flex justify-end pt-1">
               <button
                 type="submit"
-                disabled={!newLabelVi.trim()}
+                disabled={!hasPendingName}
                 className="btn-primary text-xs px-4 py-2 font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -454,7 +507,7 @@ export function ManageTagsModal({
         <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-ink-800 shrink-0">
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleDone}
             className="btn-primary text-xs px-5 py-2 font-bold inline-flex items-center gap-1.5"
           >
             <Check className="h-3.5 w-3.5" />
