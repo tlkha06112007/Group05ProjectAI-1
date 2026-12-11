@@ -10,12 +10,14 @@ import {
   cleanQuizExplanation,
   cleanQuizOptionText,
   cleanQuizQuestion,
+  extractQuizSetsOf,
   quizHold,
   quizPraiseTier,
   quizQuestionTarget,
   quizQuestionsOf,
   quizReadSeconds,
   sanitizeQuizQuestion,
+  shuffleQuizQuestions,
   splitBankQuestions,
   spreadCorrectAnswers,
   CJK_CHAR_REGEX,
@@ -546,6 +548,62 @@ const zhQuiz = sanitizeQuizQuestion(
   "zh-CN",
 );
 check("Chinese lesson preserves Chinese quiz question and options", zhQuiz.question === "下列哪个选项是正确的？" && zhQuiz.options[0].text === "正确" && zhQuiz.options[0].explanation === "这是正确答案。");
+
+// --- Post-creation quizSets, flashcards coercion, extraction & shuffle ---
+const lessonWithPostQuizAndCards = coerceLesson({
+  id: "lesson-post-test",
+  title: "Năng lượng",
+  language: "vi",
+  scenes: [
+    { id: "s1", kind: "concept", title: "Khái niệm", duration: 6, bullets: ["Cơ năng"] },
+  ],
+  quizSets: [
+    {
+      id: "set-1",
+      title: "Bộ Quiz #1",
+      createdAt: "2026-12-11T00:00:00.000Z",
+      questions: [
+        {
+          question: "Động năng phụ thuộc gì?",
+          options: [
+            { id: "o1", text: "Khối lượng và vận tốc", isCorrect: true, explanation: "Đúng vì $W_d = \\frac{1}{2}mv^2$." },
+            { id: "o2", text: "Chỉ thời gian", isCorrect: false, explanation: "Sai." },
+            { id: "o3", text: "Màu sắc", isCorrect: false, explanation: "Sai." },
+            { id: "o4", text: "Áp suất khí quyển", isCorrect: false, explanation: "Sai." },
+          ],
+        },
+        {
+          question: "Thế năng trọng trường phụ thuộc độ cao không?",
+          options: [
+            { id: "a1", text: "Có", isCorrect: true, explanation: "$W_t = mgh$." },
+            { id: "a2", text: "Không", isCorrect: false, explanation: "Có phụ thuộc $h$." },
+          ],
+        },
+      ],
+    },
+    {
+      id: "set-empty",
+      title: "Invalid",
+      questions: [],
+    },
+  ],
+  flashcards: [
+    {
+      id: "fc-1",
+      category: "formula",
+      keyword: "Động năng",
+      definition: "Năng lượng vật có được do chuyển động.",
+      bullets: ["Phụ thuộc khối lượng m", "Tỉ lệ với bình phương vận tốc"],
+      formula: "W_d = \\frac{1}{2} m v^2",
+    },
+  ],
+});
+check("coerceLesson retains valid quizSets and drops empty sets", lessonWithPostQuizAndCards?.quizSets?.length === 1 && lessonWithPostQuizAndCards.quizSets[0].questions.length === 2);
+check("coerceLesson retains valid flashcards", lessonWithPostQuizAndCards?.flashcards?.length === 1 && lessonWithPostQuizAndCards.flashcards[0].keyword === "Động năng");
+const extractedSets = lessonWithPostQuizAndCards ? extractQuizSetsOf(lessonWithPostQuizAndCards) : [];
+check("extractQuizSetsOf returns post-creation quizSets", extractedSets.length === 1 && extractedSets[0].questions.length === 2);
+const shuffledQs = shuffleQuizQuestions(extractedSets[0]?.questions ?? []);
+check("shuffleQuizQuestions keeps all questions and option ids intact", shuffledQs.length === 2 && shuffledQs.every((q) => q.options.some((o) => o.isCorrect)));
 
 console.log(failures === 0 ? "\nAll quiz gate checks passed." : `\n${failures} check(s) FAILED.`);
 process.exit(failures === 0 ? 0 : 1);

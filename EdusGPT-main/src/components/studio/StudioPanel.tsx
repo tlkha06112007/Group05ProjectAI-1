@@ -37,14 +37,9 @@ import {
   Search,
   Globe,
   HelpCircle,
+  Layers,
   RotateCcw,
 } from "lucide-react";
-import {
-  type QuizSettings,
-  DEFAULT_QUIZ_SETTINGS,
-  calculateOptimalQuizPlan,
-} from "@/lib/lesson/quiz";
-import { QuizSettingsModal } from "./QuizSettingsModal";
 import type { PublicAiStatus } from "@/lib/ai/config";
 import {
   sceneKindLabel,
@@ -632,8 +627,6 @@ export function StudioPanel() {
   // the default; the swatches below only offer colours that stay legible on
   // both paper and midnight slides.
   const [pointerColor, setPointerColor] = useState("#f59e0b");
-  const [quizSettings, setQuizSettings] = useState<QuizSettings>(DEFAULT_QUIZ_SETTINGS);
-  const [quizModalOpen, setQuizModalOpen] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   // Which kind of deck this is. First because it decides the two settings
   // below it: a deck that is minimal, heavily illustrated and textbook-dense at
@@ -675,7 +668,6 @@ export function StudioPanel() {
           language?: string;
           showPointer?: boolean;
           pointerColor?: string;
-          quizSettings?: QuizSettings;
         };
         if (parsed.styleId && PRESENTATION_STYLES.some((s) => s.id === parsed.styleId)) {
           setStyleId(parsed.styleId);
@@ -713,15 +705,6 @@ export function StudioPanel() {
         if (parsed.pointerColor && typeof parsed.pointerColor === "string") {
           setPointerColor(parsed.pointerColor);
         }
-        if (parsed.quizSettings && typeof parsed.quizSettings === "object") {
-          setQuizSettings({
-            enabled: parsed.quizSettings.enabled ?? DEFAULT_QUIZ_SETTINGS.enabled,
-            mode: parsed.quizSettings.mode ?? DEFAULT_QUIZ_SETTINGS.mode,
-            minQuestions: parsed.quizSettings.minQuestions ?? DEFAULT_QUIZ_SETTINGS.minQuestions,
-            maxQuestions: parsed.quizSettings.maxQuestions ?? DEFAULT_QUIZ_SETTINGS.maxQuestions,
-            checkpointSize: parsed.quizSettings.checkpointSize ?? DEFAULT_QUIZ_SETTINGS.checkpointSize,
-          });
-        }
       } else {
         // No saved explicit language yet: leave language empty so user picks one first.
       }
@@ -748,7 +731,6 @@ export function StudioPanel() {
         language,
         showPointer,
         pointerColor,
-        quizSettings,
       };
       localStorage.setItem("edusgpt.studio-settings.v1", JSON.stringify(payload));
       if (voice) {
@@ -768,7 +750,6 @@ export function StudioPanel() {
     language,
     showPointer,
     pointerColor,
-    quizSettings,
   ]);
 
   const hasCustomSettings =
@@ -782,7 +763,6 @@ export function StudioPanel() {
     Boolean(language) ||
     !showPointer ||
     pointerColor !== "#f59e0b" ||
-    JSON.stringify(quizSettings) !== JSON.stringify(DEFAULT_QUIZ_SETTINGS) ||
     Boolean(voice);
 
   const resetToDefaults = useCallback(() => {
@@ -798,7 +778,6 @@ export function StudioPanel() {
     setLanguageMissing(false);
     setShowPointer(true);
     setPointerColor("#f59e0b");
-    setQuizSettings(DEFAULT_QUIZ_SETTINGS);
     try {
       localStorage.removeItem("edusgpt.studio-settings.v1");
     } catch {
@@ -812,6 +791,8 @@ export function StudioPanel() {
   const [stored, setStored] = useState<Lesson[]>([]);
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [generatingQuiz, setGeneratingQuiz] = useState(false);
+  const [generatingCards, setGeneratingCards] = useState(false);
   const [extracting, setExtracting] = useState(false);
   const [extractError, setExtractError] = useState<string | null>(null);
   const [severeDocs, setSevereDocs] = useState<string[]>([]);
@@ -930,9 +911,15 @@ export function StudioPanel() {
       pointerColor,
       style: styleId,
       lessonLength,
-      quizSettings,
+      quizSettings: {
+        enabled: false,
+        mode: "auto",
+        minQuestions: 5,
+        maxQuestions: 25,
+        checkpointSize: 3,
+      },
     });
-  }, [language, lessonLength, minutes, motion, notes, pattern, pointerColor, quizSettings, referenceText, sceneCount, showPointer, stream, styleId, t.languageRequiredError, theme, topic, useImages, voice]);
+  }, [language, lessonLength, minutes, motion, notes, pattern, pointerColor, referenceText, sceneCount, showPointer, stream, styleId, t.languageRequiredError, theme, topic, useImages, voice]);
 
   const cancel = useCallback(() => {
     const runId = stream.progress.lessonId;
@@ -979,6 +966,84 @@ export function StudioPanel() {
     setActiveLessonId(target.id);
     window.location.href = `/lesson?c=${encodeURIComponent(target.id)}`;
   }, []);
+
+  const ensureCourseOnServer = useCallback(async (target: Lesson): Promise<string> => {
+    const res = await fetch(`/api/courses?id=${encodeURIComponent(target.id)}`);
+    if (res.ok) return target.id;
+    const saveRes = await fetch("/api/courses", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ lesson: target }),
+    });
+    if (!saveRes.ok) {
+      throw new Error(lang === "vi" ? "Không thể lưu bài giảng lên máy chủ." : "Failed to save lesson to server.");
+    }
+    const savedPayload = (await saveRes.json()) as { id?: string };
+    return savedPayload.id || target.id;
+  }, [lang]);
+
+  const generatePostStudy = useCallback(
+    async (kind: "quiz" | "flashcards") => {
+      if (!lesson) return;
+      const setBusyFlag = kind === "quiz" ? setGeneratingQuiz : setGeneratingCards;
+      setBusyFlag(true);
+      setError(null);
+      try {
+        const courseId = await ensureCourseOnServer(lesson);
+        const endpoint = kind === "quiz" ? "/api/courses/quiz" : "/api/courses/flashcards";
+        const body =
+          kind === "quiz"
+            ? { courseId, questionCount: 10 }
+            : { courseId, cardCount: 12 };
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const payload = (await response.json()) as {
+          error?: string;
+          lesson?: Lesson;
+          quizSet?: { title?: string; questions?: unknown[] };
+          flashcards?: unknown[];
+        };
+        if (!response.ok || !payload.lesson) {
+          throw new Error(
+            payload.error ||
+              (kind === "quiz"
+                ? lang === "vi"
+                  ? "Không thể tạo bộ Quiz."
+                  : "Failed to generate Quiz."
+                : lang === "vi"
+                  ? "Không thể tạo bộ Flashcards."
+                  : "Failed to generate Flashcards."),
+          );
+        }
+        setLesson(payload.lesson);
+        saveStoredLesson(payload.lesson);
+        setStored(loadStoredLessons());
+        setSavedId(payload.lesson.id);
+        setActiveLessonId(payload.lesson.id);
+        if (kind === "quiz") {
+          setNotice(
+            lang === "vi"
+              ? `Đã tạo "${payload.quizSet?.title || "Bộ Quiz mới"}" (${payload.quizSet?.questions?.length ?? 0} câu).`
+              : `Created "${payload.quizSet?.title || "New Quiz"}" (${payload.quizSet?.questions?.length ?? 0} questions).`,
+          );
+        } else {
+          setNotice(
+            lang === "vi"
+              ? `Đã tạo ${payload.flashcards?.length ?? 0} Flashcards ôn tập cho bài học.`
+              : `Generated ${payload.flashcards?.length ?? 0} study flashcards.`,
+          );
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusyFlag(false);
+      }
+    },
+    [ensureCourseOnServer, lang, lesson],
+  );
 
   const remove = useCallback((id: string) => {
     setStored(deleteStoredLesson(id));
@@ -1351,14 +1416,6 @@ export function StudioPanel() {
                   </span>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="inline-flex items-center gap-1 rounded-md border border-ink-700/80 bg-ink-800/60 px-2 py-0.5 text-[11px] font-medium text-mist-300">
-                      <HelpCircle className="h-3 w-3 text-brand-400" />
-                      {quizSettings.enabled
-                        ? quizSettings.mode === "auto"
-                          ? `${t.advancedSectionQuiz}: ${t.advancedSettingsQuizAuto}`
-                          : `Quiz: ${quizSettings.minQuestions}-${quizSettings.maxQuestions}`
-                        : `${t.advancedSectionQuiz}: ${t.advancedSettingsQuizOff}`}
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded-md border border-ink-700/80 bg-ink-800/60 px-2 py-0.5 text-[11px] font-medium text-mist-300">
                       <Palette className="h-3 w-3 text-amber-400" />
                       {resolveSlideTheme(theme).label}
                     </span>
@@ -1382,60 +1439,7 @@ export function StudioPanel() {
 
           {showAdvanced && (
             <div className="p-4 sm:p-5 pt-4 space-y-4 border-t border-ink-800/80">
-              {/* 1. Quiz Settings */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-700/80 bg-ink-950/35 px-3.5 py-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-500/12 text-brand-400 border border-brand-500/20">
-                    <HelpCircle className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-mist-100">
-                        {t.advancedSectionQuiz}
-                      </span>
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold tracking-wide ${
-                          quizSettings.enabled
-                            ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/25"
-                            : "bg-ink-700/60 text-mist-400"
-                        }`}
-                      >
-                        {quizSettings.enabled
-                          ? lang === "vi"
-                            ? "Đang bật"
-                            : "Enabled"
-                          : lang === "vi"
-                            ? "Đã tắt"
-                            : "Disabled"}
-                      </span>
-                    </div>
-                    <p className="text-xs text-mist-400 mt-0.5">
-                      {quizSettings.enabled
-                        ? quizSettings.mode === "auto"
-                          ? lang === "vi"
-                            ? `Tự động tối ưu (~${calculateOptimalQuizPlan(sceneCount, quizSettings).totalQuestions} câu / ${sceneCount} slide)`
-                            : `Auto-optimal (~${calculateOptimalQuizPlan(sceneCount, quizSettings).totalQuestions} questions / ${sceneCount} slides)`
-                          : lang === "vi"
-                            ? `Tùy chỉnh: ${quizSettings.minQuestions}–${quizSettings.maxQuestions} câu (${quizSettings.checkpointSize} câu/chặng)`
-                            : `Custom: ${quizSettings.minQuestions}–${quizSettings.maxQuestions} questions (${quizSettings.checkpointSize}/checkpoint)`
-                        : lang === "vi"
-                          ? "Không tạo câu hỏi trắc nghiệm trong bài giảng"
-                          : "No quiz generated for this lesson"}
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setQuizModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-ink-700 bg-ink-800 hover:bg-ink-750 text-xs font-semibold text-mist-200 hover:text-white transition-all shadow-sm shrink-0"
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5 text-brand-400" />
-                  <span>{t.quizSettingsButton}</span>
-                </button>
-              </div>
-
-              {/* 2. Theme & Pattern */}
+              {/* 1. Theme & Pattern */}
               <div>
                 <p className="label mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-mist-300">
                   <Palette className="h-3.5 w-3.5 text-amber-400" />
@@ -1517,14 +1521,6 @@ export function StudioPanel() {
             </div>
           )}
         </div>
-
-        <QuizSettingsModal
-          isOpen={quizModalOpen}
-          onClose={() => setQuizModalOpen(false)}
-          settings={quizSettings}
-          onSave={setQuizSettings}
-          sceneCount={sceneCount}
-        />
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <div className="flex flex-wrap items-center gap-4">
@@ -1650,6 +1646,64 @@ export function StudioPanel() {
               >
                 <Play className="h-4 w-4" /> {t.openInPlayer}
               </button>
+              <button
+                type="button"
+                onClick={() => void generatePostStudy("quiz")}
+                disabled={generatingQuiz || generatingCards}
+                className="btn-ghost border border-brand-500/40 bg-brand-500/10 text-brand-200 hover:bg-brand-500/20"
+              >
+                {generatingQuiz ? (
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                ) : (
+                  <HelpCircle className="h-4 w-4" />
+                )}
+                {generatingQuiz
+                  ? lang === "vi"
+                    ? "Đang tạo Quiz…"
+                    : "Creating Quiz…"
+                  : lang === "vi"
+                    ? "Tạo Quiz"
+                    : "Generate Quiz"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void generatePostStudy("flashcards")}
+                disabled={generatingQuiz || generatingCards}
+                className="btn-ghost border border-emerald-500/40 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20"
+              >
+                {generatingCards ? (
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Layers className="h-4 w-4" />
+                )}
+                {generatingCards
+                  ? lang === "vi"
+                    ? "Đang tạo Flashcards…"
+                    : "Creating Flashcards…"
+                  : lang === "vi"
+                    ? "Tạo Flashcards"
+                    : "Generate Flashcards"}
+              </button>
+              {(lesson.quizSets?.length ?? 0) > 0 ? (
+                <Link
+                  href={`/quiz?c=${encodeURIComponent(lesson.id)}`}
+                  className="btn-ghost border border-ink-700 text-mist-100 hover:border-brand-500"
+                >
+                  {lang === "vi"
+                    ? `Làm Quiz (${lesson.quizSets?.length}) →`
+                    : `Open Quiz (${lesson.quizSets?.length}) →`}
+                </Link>
+              ) : null}
+              {(lesson.flashcards?.length ?? 0) > 0 ? (
+                <Link
+                  href={`/flashcard?c=${encodeURIComponent(lesson.id)}`}
+                  className="btn-ghost border border-ink-700 text-mist-100 hover:border-emerald-500"
+                >
+                  {lang === "vi"
+                    ? `Xem Flashcards (${lesson.flashcards?.length}) →`
+                    : `Open Flashcards (${lesson.flashcards?.length}) →`}
+                </Link>
+              ) : null}
             </div>
           </div>
 

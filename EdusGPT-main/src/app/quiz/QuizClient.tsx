@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -8,25 +8,26 @@ import {
   XCircle,
   Clock,
   HelpCircle,
-  RotateCcw,
   Sparkles,
   BookOpen,
   Award,
   Send,
   LoaderCircle,
   AlertCircle,
+  Plus,
+  Shuffle,
+  Trash2,
 } from "lucide-react";
 import "katex/dist/katex.min.css";
-import type { Lesson, LessonScene } from "@/lib/lesson/types";
+import type { Lesson, QuizSet } from "@/lib/lesson/types";
 import { SAMPLE_LESSON } from "@/lib/lesson/sample-lesson";
-import { cleanQuizExplanation, sanitizeQuizQuestion } from "@/lib/lesson/quiz";
+import { cleanQuizExplanation, extractQuizSetsOf, sanitizeQuizQuestion, shuffleQuizQuestions } from "@/lib/lesson/quiz";
 import { useCopy } from "@/i18n/provider";
 import { InlineText } from "@/components/player/InlineText";
 
 interface FlatQuizQuestion {
   id: string;
   index: number;
-  sceneTitle: string;
   question: string;
   options: Array<{
     id: string;
@@ -36,47 +37,16 @@ interface FlatQuizQuestion {
   }>;
 }
 
-function extractLessonQuizzes(scenes: LessonScene[], language?: string): FlatQuizQuestion[] {
-  const list: FlatQuizQuestion[] = [];
-  let count = 1;
-
-  for (let sIdx = 0; sIdx < scenes.length; sIdx += 1) {
-    const s = scenes[sIdx];
-    if (s.kind === "quiz" && s.quiz) {
-      if (Array.isArray(s.quiz.questions) && s.quiz.questions.length > 0) {
-        for (const q of s.quiz.questions) {
-          const sanitized = sanitizeQuizQuestion(q, count, language);
-          list.push({
-            id: `q-${count}`,
-            index: count,
-            sceneTitle: s.title,
-            question: sanitized.question,
-            options: sanitized.options || [],
-          });
-          count += 1;
-        }
-      } else if (s.quiz.question) {
-        const sanitized = sanitizeQuizQuestion(
-          {
-            question: s.quiz.question,
-            options: s.quiz.options || [],
-          },
-          count,
-          language,
-        );
-        list.push({
-          id: `q-${count}`,
-          index: count,
-          sceneTitle: s.title,
-          question: sanitized.question,
-          options: sanitized.options || [],
-        });
-        count += 1;
-      }
-    }
-  }
-
-  return list;
+function buildShuffledQuizQuestions(quizSet: QuizSet | null, language?: string): FlatQuizQuestion[] {
+  if (!quizSet || !Array.isArray(quizSet.questions)) return [];
+  const sanitized = quizSet.questions.map((q, idx) => sanitizeQuizQuestion(q, idx + 1, language));
+  const shuffled = shuffleQuizQuestions(sanitized);
+  return shuffled.map((q, idx) => ({
+    id: `${quizSet.id}-q-${idx + 1}`,
+    index: idx + 1,
+    question: q.question,
+    options: q.options || [],
+  }));
 }
 
 function formatTimer(seconds: number): string {
@@ -107,12 +77,18 @@ const COPY = {
     praiseTop: "Outstanding! You demonstrated deep mastery of the material.",
     praiseMid: "Well done! You grasped the essential concepts.",
     praiseLow: "Review recommended. Read the explanations to strengthen weak points.",
-    retryQuiz: "Retake quiz",
+    retryQuiz: "Shuffle & Retake",
+    shuffleQuestions: "Shuffle",
+    createQuizBtn: "Generate AI Quiz",
+    creatingQuizBtn: "Generating Quiz…",
+    createQuizDesc: "Generate a fresh set of multiple-choice questions tailored to this lesson.",
+    questionCountLabel: "Question count:",
+    quizSetsLabel: "Quiz sets:",
     explanationTitle: "Detailed explanation",
     correctVerdict: "Correct answer!",
     wrongVerdict: "Incorrect answer.",
-    noQuizzesTitle: "No quiz questions found",
-    noQuizzesDesc: "This lesson has no embedded quiz questions. You can study the slides or create a new lesson.",
+    noQuizzesTitle: "No quiz created yet",
+    noQuizzesDesc: "Quizzes are now created after the lesson finishes so you can generate multiple practice sets anytime.",
     loadingLesson: "Loading quiz questions…",
     questionsCount: "{n} questions",
     flashcardBtn: "Flashcards",
@@ -124,6 +100,11 @@ const COPY = {
     unansweredCountLabel: "Unanswered questions:",
     unansweredUnit: "{n} questions",
     lessonFallback: "Quiz practice",
+    deleteQuizTitle: "Delete this quiz set?",
+    deleteQuizDesc: "Are you sure you want to remove \"{title}\"? This cannot be undone.",
+    deleteQuizBtn: "Delete quiz",
+    cancelBtn: "Cancel",
+    deletingQuiz: "Deleting…",
   },
   vi: {
     backToLesson: "Quay lại bài giảng",
@@ -146,12 +127,18 @@ const COPY = {
     praiseTop: "Xuất sắc! Bạn đã nắm rất vững toàn bộ kiến thức bài học.",
     praiseMid: "Làm tốt lắm! Bạn đã nắm được các trọng tâm cốt lõi.",
     praiseLow: "Cần ôn tập thêm. Hãy đọc kỹ phần giải thích chi tiết để củng cố kiến thức.",
-    retryQuiz: "Làm lại bài thi",
+    retryQuiz: "Xáo trộn & Làm lại",
+    shuffleQuestions: "Xáo trộn câu hỏi",
+    createQuizBtn: "Tạo Quiz mới (AI)",
+    creatingQuizBtn: "Đang tạo Quiz…",
+    createQuizDesc: "Tạo bộ câu hỏi trắc nghiệm mới bám sát nội dung bài giảng. Bạn có thể tạo nhiều bộ đề cho cùng một bài.",
+    questionCountLabel: "Số câu hỏi:",
+    quizSetsLabel: "Bộ đề trắc nghiệm:",
     explanationTitle: "Lời giải chi tiết",
     correctVerdict: "Chính xác!",
     wrongVerdict: "Chưa chính xác.",
-    noQuizzesTitle: "Không tìm thấy câu hỏi trắc nghiệm",
-    noQuizzesDesc: "Bài học này chưa có câu hỏi trắc nghiệm nào. Bạn có thể mở bài giảng hoặc tạo bài học mới.",
+    noQuizzesTitle: "Bài học chưa có bộ Quiz nào",
+    noQuizzesDesc: "Quiz giờ được tạo sau khi hoàn tất bài giảng. Hãy chọn số lượng câu bên dưới để tạo bộ Quiz đầu tiên.",
     loadingLesson: "Đang tải dữ liệu câu hỏi trắc nghiệm…",
     questionsCount: "{n} câu hỏi",
     flashcardBtn: "Thẻ ghi nhớ",
@@ -163,6 +150,11 @@ const COPY = {
     unansweredCountLabel: "Số câu còn trống:",
     unansweredUnit: "{n} câu",
     lessonFallback: "Bài trắc nghiệm",
+    deleteQuizTitle: "Xóa bộ Quiz này?",
+    deleteQuizDesc: "Bạn có chắc chắn muốn xóa \"{title}\" khỏi bài học không? Thao tác này không thể hoàn tác.",
+    deleteQuizBtn: "Xóa bộ Quiz",
+    cancelBtn: "Hủy",
+    deletingQuiz: "Đang xóa…",
   },
 };
 
@@ -178,6 +170,13 @@ export function QuizClient({ courseId }: QuizClientProps) {
   const [submitted, setSubmitted] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [activeSetId, setActiveSetId] = useState<string | null>(null);
+  const [shuffleSeed, setShuffleSeed] = useState(0);
+  const [questionCount, setQuestionCount] = useState<number>(10);
+  const [generating, setGenerating] = useState(false);
+  const [genError, setGenError] = useState<string | null>(null);
+  const [deleteTargetSet, setDeleteTargetSet] = useState<QuizSet | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   // Load lesson
   useEffect(() => {
@@ -246,12 +245,107 @@ export function QuizClient({ courseId }: QuizClientProps) {
     return () => window.clearInterval(interval);
   }, [submitted, loading, lesson]);
 
-  const questions = useMemo(() => {
-    if (!lesson?.scenes) return [];
-    return extractLessonQuizzes(lesson.scenes, lesson.language);
+  const quizSets = useMemo(() => {
+    if (!lesson) return [];
+    return extractQuizSetsOf(lesson);
   }, [lesson]);
 
+  useEffect(() => {
+    if (quizSets.length === 0) {
+      setActiveSetId(null);
+      return;
+    }
+    setActiveSetId((prev) => (prev && quizSets.some((s) => s.id === prev) ? prev : quizSets[0].id));
+  }, [quizSets]);
+
+  const activeQuizSet = useMemo(() => {
+    if (quizSets.length === 0) return null;
+    return quizSets.find((s) => s.id === activeSetId) ?? quizSets[0];
+  }, [quizSets, activeSetId]);
+
+  const questions = useMemo(() => {
+    void shuffleSeed;
+    return buildShuffledQuizQuestions(activeQuizSet, lesson?.language);
+  }, [activeQuizSet, lesson?.language, shuffleSeed]);
+
   const answeredCount = Object.keys(selectedAnswers).length;
+
+  const selectQuizSet = (setId: string) => {
+    if (setId === activeQuizSet?.id) return;
+    setActiveSetId(setId);
+    setSelectedAnswers({});
+    setSubmitted(false);
+    setElapsedSeconds(0);
+    setShuffleSeed((s) => s + 1);
+  };
+
+  const handleGenerateQuizSet = useCallback(async () => {
+    if (!lesson?.id || generating) return;
+    setGenerating(true);
+    setGenError(null);
+    try {
+      const response = await fetch("/api/courses/quiz", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          courseId: lesson.id,
+          questionCount,
+        }),
+      });
+      const payload = (await response.json()) as {
+        error?: string;
+        lesson?: Lesson;
+        quizSet?: QuizSet;
+      };
+      if (!response.ok || !payload.lesson) {
+        throw new Error(payload.error || "Không thể tạo bộ Quiz mới.");
+      }
+      setLesson(payload.lesson);
+      if (payload.quizSet?.id) {
+        setActiveSetId(payload.quizSet.id);
+      }
+      setSelectedAnswers({});
+      setSubmitted(false);
+      setElapsedSeconds(0);
+      setShuffleSeed((s) => s + 1);
+    } catch (err) {
+      setGenError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setGenerating(false);
+    }
+  }, [generating, lesson?.id, questionCount]);
+
+  const handleDeleteQuizSet = useCallback(async () => {
+    if (!lesson?.id || !deleteTargetSet || deleting) return;
+    setDeleting(true);
+    setGenError(null);
+    try {
+      const response = await fetch(
+        `/api/courses/quiz?courseId=${encodeURIComponent(lesson.id)}&quizSetId=${encodeURIComponent(deleteTargetSet.id)}`,
+        { method: "DELETE" },
+      );
+      const payload = (await response.json()) as {
+        error?: string;
+        lesson?: Lesson;
+      };
+      if (!response.ok || !payload.lesson) {
+        throw new Error(payload.error || "Không thể xóa bộ Quiz.");
+      }
+      const deletedWasActive = activeQuizSet?.id === deleteTargetSet.id;
+      setLesson(payload.lesson);
+      setDeleteTargetSet(null);
+      if (deletedWasActive) {
+        setSelectedAnswers({});
+        setSubmitted(false);
+        setElapsedSeconds(0);
+        setShuffleSeed((s) => s + 1);
+      }
+    } catch (err) {
+      setGenError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setDeleting(false);
+    }
+  }, [activeQuizSet?.id, deleteTargetSet, deleting, lesson?.id]);
 
   const handleSelectOption = (qIdx: number, optId: string) => {
     if (submitted) return;
@@ -283,6 +377,7 @@ export function QuizClient({ courseId }: QuizClientProps) {
     setSelectedAnswers({});
     setSubmitted(false);
     setElapsedSeconds(0);
+    setShuffleSeed((s) => s + 1);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -317,12 +412,56 @@ export function QuizClient({ courseId }: QuizClientProps) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16 text-center">
         <div className="panel p-8">
-          <HelpCircle className="mx-auto h-12 w-12 text-mist-500" />
+          <HelpCircle className="mx-auto h-12 w-12 text-brand-400" />
           <h2 className="mt-4 text-lg font-bold text-mist-100">{t.noQuizzesTitle}</h2>
+          {lesson?.title ? (
+            <p className="mt-1 text-xs font-semibold text-brand-300">{lesson.title}</p>
+          ) : null}
           <p className="mt-2 text-sm text-mist-400">{t.noQuizzesDesc}</p>
-          <div className="mt-6 flex justify-center gap-3">
+
+          {lesson?.id ? (
+            <div className="mt-6 flex flex-col items-center gap-4">
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <span className="text-xs text-mist-400">{t.questionCountLabel}</span>
+                {[5, 10, 15, 20].map((cnt) => (
+                  <button
+                    key={cnt}
+                    type="button"
+                    onClick={() => setQuestionCount(cnt)}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      questionCount === cnt
+                        ? "border-brand-500 bg-brand-500/20 text-brand-200"
+                        : "border-ink-700 bg-ink-900 text-mist-300 hover:border-ink-600"
+                    }`}
+                  >
+                    {cnt}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleGenerateQuizSet()}
+                disabled={generating}
+                className="btn-primary text-xs px-5 py-2.5 font-semibold"
+              >
+                {generating ? (
+                  <LoaderCircle className="h-4 w-4 animate-spin mr-1.5" />
+                ) : (
+                  <Plus className="h-4 w-4 mr-1.5" />
+                )}
+                {generating ? t.creatingQuizBtn : t.createQuizBtn}
+              </button>
+
+              {genError ? (
+                <p className="text-xs text-rose-400">{genError}</p>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className="mt-6 flex justify-center gap-3 border-t border-ink-800/80 pt-5">
             {lesson?.id ? (
-              <Link href={`/lesson?c=${encodeURIComponent(lesson.id)}`} className="btn-primary text-xs">
+              <Link href={`/lesson?c=${encodeURIComponent(lesson.id)}`} className="btn-ghost text-xs">
                 {t.backToLesson}
               </Link>
             ) : null}
@@ -387,21 +526,32 @@ export function QuizClient({ courseId }: QuizClientProps) {
             ) : null}
 
             {!submitted ? (
-              <button
-                type="button"
-                onClick={handleSubmit}
-                className="btn btn-primary text-xs py-1.5 px-4 font-semibold shadow-md"
-              >
-                <Send className="h-3.5 w-3.5 mr-1" />
-                <span>{t.submitQuiz}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={handleRetake}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-ink-700 bg-ink-900/70 px-3 py-1.5 text-xs font-semibold text-mist-200 transition-colors hover:border-brand-500/50 hover:text-white"
+                  title={t.shuffleQuestions}
+                >
+                  <Shuffle className="h-3.5 w-3.5 text-brand-300" />
+                  <span className="hidden md:inline">{t.shuffleQuestions}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSubmit}
+                  className="btn btn-primary text-xs py-1.5 px-4 font-semibold shadow-md"
+                >
+                  <Send className="h-3.5 w-3.5 mr-1" />
+                  <span>{t.submitQuiz}</span>
+                </button>
+              </>
             ) : (
               <button
                 type="button"
                 onClick={handleRetake}
                 className="btn btn-primary text-xs py-1.5 px-4 font-semibold shadow-md"
               >
-                <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                <Shuffle className="h-3.5 w-3.5 mr-1" />
                 <span>{t.retryQuiz}</span>
               </button>
             )}
@@ -411,6 +561,77 @@ export function QuizClient({ courseId }: QuizClientProps) {
 
       {/* Main Grid Content */}
       <main className="mx-auto mt-6 max-w-7xl px-4 sm:px-6">
+        {/* Quiz Set Switcher & + Tạo Quiz mới */}
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-ink-800/80 bg-ink-900/55 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-mist-400">
+              {t.quizSetsLabel}
+            </span>
+            {quizSets.map((set) => {
+              const active = set.id === activeQuizSet?.id;
+              const label = set.title.includes("(")
+                ? set.title
+                : `${set.title} (${set.questions.length})`;
+              return (
+                <div
+                  key={set.id}
+                  className={`inline-flex items-center overflow-hidden rounded-xl border transition-colors ${
+                    active
+                      ? "border-brand-500 bg-brand-500/20 text-brand-200"
+                      : "border-ink-700 bg-ink-950/60 text-mist-300 hover:border-ink-600 hover:text-mist-100"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => selectQuizSet(set.id)}
+                    className="px-3 py-1.5 text-xs font-semibold"
+                  >
+                    {label}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTargetSet(set)}
+                    title={t.deleteQuizBtn}
+                    aria-label={`${t.deleteQuizBtn} ${set.title}`}
+                    className="border-l border-ink-700/60 px-2 py-1.5 text-mist-400 transition-colors hover:bg-rose-500/15 hover:text-rose-400"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label={t.questionCountLabel}
+              value={questionCount}
+              onChange={(e) => setQuestionCount(Number(e.target.value))}
+              className="rounded-xl border border-ink-700 bg-ink-950/80 px-2.5 py-1.5 text-xs text-mist-200"
+            >
+              {[5, 10, 15, 20].map((cnt) => (
+                <option key={cnt} value={cnt}>
+                  {t.questionsCount.replace("{n}", String(cnt))}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => void handleGenerateQuizSet()}
+              disabled={generating || !lesson?.id}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-brand-500/40 bg-brand-500/15 px-3 py-1.5 text-xs font-semibold text-brand-200 transition-colors hover:bg-brand-500/25 disabled:opacity-50"
+            >
+              {generating ? (
+                <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Plus className="h-3.5 w-3.5" />
+              )}
+              <span>{generating ? t.creatingQuizBtn : t.createQuizBtn}</span>
+            </button>
+          </div>
+          {genError ? <p className="w-full text-xs text-rose-400">{genError}</p> : null}
+        </div>
+
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Left Column: All Questions (kể hết câu hỏi ra luôn) */}
           <div className="lg:col-span-8 xl:col-span-9 space-y-5">
@@ -434,7 +655,7 @@ export function QuizClient({ courseId }: QuizClientProps) {
                   onClick={handleRetake}
                   className="btn btn-primary text-xs shrink-0"
                 >
-                  <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                  <Shuffle className="h-3.5 w-3.5 mr-1" />
                   {t.retryQuiz}
                 </button>
               </div>
@@ -645,7 +866,7 @@ export function QuizClient({ courseId }: QuizClientProps) {
                       onClick={handleRetake}
                       className="btn btn-primary w-full text-xs font-semibold py-2.5 justify-center"
                     >
-                      <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                      <Shuffle className="h-3.5 w-3.5 mr-1" />
                       {t.retryQuiz}
                     </button>
                     {lesson?.id ? (
@@ -754,6 +975,55 @@ export function QuizClient({ courseId }: QuizClientProps) {
                 className="btn btn-primary text-xs px-4 py-2 font-semibold shadow-md"
               >
                 {t.btnConfirmSubmit}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Hộp thoại Xác nhận xóa bộ Quiz */}
+      {deleteTargetSet ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/80 p-4 backdrop-blur-sm"
+          onClick={() => !deleting && setDeleteTargetSet(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-ink-700 bg-ink-900 p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-500/15 text-rose-400">
+                <Trash2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-mist-50">{t.deleteQuizTitle}</h3>
+                <p className="text-xs text-mist-400">{deleteTargetSet.title}</p>
+              </div>
+            </div>
+
+            <p className="text-xs leading-relaxed text-mist-300">
+              {t.deleteQuizDesc.replace("{title}", deleteTargetSet.title)}
+            </p>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTargetSet(null)}
+                className="btn-ghost text-xs px-3.5 py-2 rounded-xl"
+              >
+                {t.cancelBtn}
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void handleDeleteQuizSet()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-md hover:bg-rose-500 disabled:opacity-50"
+              >
+                {deleting ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                <span>{deleting ? t.deletingQuiz : t.deleteQuizBtn}</span>
               </button>
             </div>
           </div>

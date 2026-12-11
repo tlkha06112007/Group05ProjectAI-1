@@ -8,8 +8,13 @@ import {
   SLIDE_GRID,
   type Lesson,
   type LessonChapter,
+  type LessonFlashcard,
+  type LessonFlashcardCategory,
   type LessonScene,
   type QuizOption,
+  type QuizQuestion,
+  type QuizSet,
+  LESSON_FLASHCARD_CATEGORIES,
   type SceneAccent,
   type SceneKind,
   type SlideBlock,
@@ -257,6 +262,74 @@ function isAnswerableQuizOptions(options: QuizOption[]): boolean {
   return options.length >= 2 && options.some((opt) => opt.isCorrect);
 }
 
+/**
+ * Coerces an array of quiz questions consistently for both inline slide banks
+ * and standalone post-creation `QuizSet`s.
+ */
+function coerceQuizQuestions(value: unknown, language: string, limit = 30): QuizQuestion[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((entry): entry is Record<string, unknown> =>
+      Boolean(entry && typeof entry === "object"),
+    )
+    .map((entry, qIdx) => ({
+      question: cleanQuizQuestion(asString(entry.question).trim(), qIdx + 1, language),
+      options: coerceQuizOptions(entry.options, language),
+    }))
+    .filter((entry) => entry.question.length > 0 && isAnswerableQuizOptions(entry.options))
+    .slice(0, limit);
+}
+
+function coerceQuizSets(value: unknown, language: string): QuizSet[] {
+  if (!Array.isArray(value)) return [];
+  const sets: QuizSet[] = [];
+  for (let i = 0; i < value.length && sets.length < 24; i += 1) {
+    const rawSet = value[i];
+    if (!rawSet || typeof rawSet !== "object") continue;
+    const item = rawSet as Record<string, unknown>;
+    const questions = coerceQuizQuestions(item.questions, language, 40);
+    if (questions.length === 0) continue;
+    sets.push({
+      id: asString(item.id).slice(0, 80) || `qset-${i + 1}`,
+      title: asString(item.title, `Quiz #${i + 1}`).slice(0, 140),
+      createdAt: asString(item.createdAt) || new Date().toISOString(),
+      questions,
+    });
+  }
+  return sets;
+}
+
+function coerceLessonFlashcards(value: unknown): LessonFlashcard[] {
+  if (!Array.isArray(value)) return [];
+  const cards: LessonFlashcard[] = [];
+  for (let i = 0; i < value.length && cards.length < 60; i += 1) {
+    const rawCard = value[i];
+    if (!rawCard || typeof rawCard !== "object") continue;
+    const item = rawCard as Record<string, unknown>;
+    const keyword = asString(item.keyword).slice(0, 160);
+    if (!keyword) continue;
+    const rawCat = asString(item.category);
+    const category: LessonFlashcardCategory = LESSON_FLASHCARD_CATEGORIES.includes(
+      rawCat as LessonFlashcardCategory,
+    )
+      ? (rawCat as LessonFlashcardCategory)
+      : "concept";
+    const bullets = asStringArray(item.bullets, 6)
+      .map((b) => b.slice(0, 240))
+      .filter(Boolean);
+    cards.push({
+      id: asString(item.id).slice(0, 80) || `fc-${i + 1}`,
+      category,
+      keyword,
+      definition: asString(item.definition).slice(0, 400) || undefined,
+      bullets,
+      formula: asString(item.formula).slice(0, 500) || undefined,
+      explanation: asString(item.explanation).slice(0, 500) || undefined,
+    });
+  }
+  return cards;
+}
+
 /** Han / Kana / Hangul — the scripts a Vietnamese sentence never borrows. */
 const CJK_CHAR = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 const CJK_RUN =
@@ -319,18 +392,7 @@ export function coerceLesson(input: unknown): Lesson | null {
     // questions are dropped before the cap — a question nobody can answer
     // (no text, fewer than two options) would lock the Check button and the
     // gate with it — so junk cannot eat the 30-slot budget either.
-    const questions = Array.isArray(quizRaw?.questions)
-      ? (quizRaw?.questions as unknown[])
-          .filter((entry): entry is Record<string, unknown> =>
-            Boolean(entry && typeof entry === "object"),
-          )
-          .map((entry, qIdx) => ({
-            question: cleanQuizQuestion(asString(entry.question).trim(), qIdx + 1, rawLanguage),
-            options: coerceQuizOptions(entry.options, rawLanguage),
-          }))
-          .filter((entry) => entry.question.length > 0 && isAnswerableQuizOptions(entry.options))
-          .slice(0, 30)
-      : [];
+    const questions = coerceQuizQuestions(quizRaw?.questions, rawLanguage, 30);
     // A quiz with fewer than two options or no correct answer can never be
     // solved cleanly. A bank-only slide survives — its questions carry their
     // own validated options.
@@ -497,6 +559,8 @@ export function coerceLesson(input: unknown): Lesson | null {
     keepCjk ? value : mapStrings(value, stripGluedCjk);
 
   const coercedTags = Array.isArray(raw.tags) ? normalizeCourseTags(raw.tags) : [];
+  const coercedQuizSets = coerceQuizSets(raw.quizSets, rawLanguage);
+  const coercedFlashcards = coerceLessonFlashcards(raw.flashcards);
 
   const lesson = relayoutLesson({
     id: asString(raw.id) || `lesson-${Date.now().toString(36)}`,
@@ -509,6 +573,8 @@ export function coerceLesson(input: unknown): Lesson | null {
     duration: 0,
     scenes: cleanStrings(scenes),
     chapters: cleanStrings(chapters),
+    ...(coercedQuizSets.length > 0 ? { quizSets: cleanStrings(coercedQuizSets) } : {}),
+    ...(coercedFlashcards.length > 0 ? { flashcards: cleanStrings(coercedFlashcards) } : {}),
     source: raw.source === "gemini" ? "gemini" : "sample",
     // A theme this build does not know still has to render. The player resolves
     // the id through the registry, so passing an unknown one through is safe and
