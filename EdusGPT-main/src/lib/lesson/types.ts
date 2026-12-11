@@ -258,10 +258,39 @@ export interface QuizOption {
   explanation?: string;
 }
 
-/** One question of a bank: several ride a single quiz slide. */
+/** One question of a bank: several ride a single quiz slide or standalone quiz set. */
 export interface QuizQuestion {
   question: string;
   options: QuizOption[];
+}
+
+/** A standalone quiz set attached to a lesson (generated post-creation). */
+export interface QuizSet {
+  id: string;
+  title: string;
+  createdAt: string;
+  questions: QuizQuestion[];
+}
+
+export const LESSON_FLASHCARD_CATEGORIES = [
+  "concept",
+  "formula",
+  "quiz",
+  "example",
+  "summary",
+] as const;
+
+export type LessonFlashcardCategory = (typeof LESSON_FLASHCARD_CATEGORIES)[number];
+
+/** A standalone flashcard saved directly on a lesson (e.g. AI-generated). */
+export interface LessonFlashcard {
+  id: string;
+  category: LessonFlashcardCategory;
+  keyword: string;
+  definition?: string;
+  bullets: string[];
+  formula?: string;
+  explanation?: string;
 }
 
 /**
@@ -536,6 +565,10 @@ export interface Lesson {
   duration: number;
   scenes: LessonScene[];
   chapters: LessonChapter[];
+  /** Post-creation quiz sets generated for this lesson (supports multiple sets). */
+  quizSets?: QuizSet[];
+  /** Post-creation AI flashcards saved for this lesson. */
+  flashcards?: LessonFlashcard[];
   source: "sample" | "gemini";
   model?: string;
   createdAt: string;

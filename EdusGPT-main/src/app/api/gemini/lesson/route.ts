@@ -1011,8 +1011,15 @@ interface Outline {
 function ensureClosingScenes(
   scenes: Array<Record<string, unknown>>,
   duration: number,
+  includeQuiz = true,
 ): void {
   const has = (kind: string) => scenes.some((scene) => scene.kind === kind);
+
+  if (!includeQuiz) {
+    for (let i = scenes.length - 1; i >= 0; i -= 1) {
+      if (scenes[i]?.kind === "quiz") scenes.splice(i, 1);
+    }
+  }
 
   // A quiz scene that lost its body in generation is invisible to the player
   // (no UI mounts, no gate arms), so it must not count as "the quiz exists".
@@ -1020,7 +1027,7 @@ function ensureClosingScenes(
     (scene) => scene.kind === "quiz" && Boolean((scene as { quiz?: unknown }).quiz),
   );
 
-  if (!hasQuiz) {
+  if (includeQuiz && !hasQuiz) {
     scenes.push({
       kind: "quiz",
       accent: "gold",
@@ -1247,7 +1254,9 @@ export async function POST(request: NextRequest) {
     length.scenes[1],
     Math.max(length.scenes[0], Math.round(body.sceneCount ?? length.scenes[1])),
   );
-  const quizPlan = calculateOptimalQuizPlan(sceneCount, body.quizSettings);
+  const effectiveQuizSettings =
+    body.quizSettings?.enabled === true ? body.quizSettings : { enabled: false };
+  const quizPlan = calculateOptimalQuizPlan(sceneCount, effectiveQuizSettings);
   // Clamped into the preset's own range, not into a global 0.5–60. A client that
   // sends a fixed 8 (which is what the studio does — it has no minutes control of
   // its own) would otherwise silently shrink a 60–95 scene lesson to eight
@@ -1981,7 +1990,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         // The close scene rides past the cap: reserve room for quiz, recap and
         // summary so a full deck never loses its tail to the coerce slice.
         if (scenes.length > MAX_LESSON_SCENES - 3) scenes.length = MAX_LESSON_SCENES - 3;
-        ensureClosingScenes(scenes, perScene(planned.length));
+        ensureClosingScenes(scenes, perScene(planned.length), quizPlan.enabled);
 
         // ---------- stage 3: the practice banks and the recap diagram ----------
         // One extra call turns the finished deck into exercises: every question

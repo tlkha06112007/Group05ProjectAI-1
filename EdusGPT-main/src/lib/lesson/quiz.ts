@@ -1,4 +1,4 @@
-import { sceneIndexAt, type Lesson, type QuizOption, type QuizQuestion } from "./types.ts";
+import { sceneIndexAt, type Lesson, type QuizOption, type QuizQuestion, type QuizSet } from "./types.ts";
 
 /**
  * The quiz gate.
@@ -652,6 +652,72 @@ export function sanitizeQuizQuestions(
   language?: string,
 ): QuizQuestion[] {
   return questions.map((q, idx) => sanitizeQuizQuestion(q, idx + 1, language));
+}
+
+function fisherYatesShuffle<T>(items: readonly T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+/**
+ * Shuffles BOTH the order of questions AND the order of answer options
+ * within each question while preserving option IDs and correctness flags.
+ */
+export function shuffleQuizQuestions<T extends { options: QuizOption[] }>(
+  questions: readonly T[],
+): T[] {
+  return fisherYatesShuffle(questions).map((q) => ({
+    ...q,
+    options: fisherYatesShuffle(q.options),
+  }));
+}
+
+/**
+ * Extracts all quiz sets attached to a lesson: standalone post-creation
+ * `lesson.quizSets` plus any legacy inline `scene.quiz` questions bundled
+ * as an "Inline Quiz" set so existing lessons keep working seamlessly.
+ */
+export function extractQuizSetsOf(lesson: Lesson): QuizSet[] {
+  const sets: QuizSet[] = Array.isArray(lesson.quizSets)
+    ? lesson.quizSets.filter((s) => Array.isArray(s.questions) && s.questions.length > 0)
+    : [];
+
+  const legacyQuestions: QuizQuestion[] = [];
+  for (const scene of lesson.scenes ?? []) {
+    if (scene.kind !== "quiz" || !scene.quiz) continue;
+    const bank = scene.quiz.questions;
+    if (Array.isArray(bank) && bank.length > 0) {
+      for (const q of bank) {
+        if (q?.question && Array.isArray(q.options) && q.options.length >= 2) {
+          legacyQuestions.push(q);
+        }
+      }
+    } else if (scene.quiz.question && Array.isArray(scene.quiz.options) && scene.quiz.options.length >= 2) {
+      legacyQuestions.push({
+        question: scene.quiz.question,
+        options: scene.quiz.options,
+      });
+    }
+  }
+
+  if (legacyQuestions.length > 0) {
+    const sanitizedLegacy = sanitizeQuizQuestions(legacyQuestions, lesson.language);
+    return [
+      ...sets,
+      {
+        id: "inline-lesson-quiz",
+        title: lesson.language?.startsWith("en") ? "In-lesson Quiz" : "Quiz trong bài giảng",
+        createdAt: lesson.createdAt,
+        questions: sanitizedLegacy,
+      },
+    ];
+  }
+
+  return sets;
 }
 
 
