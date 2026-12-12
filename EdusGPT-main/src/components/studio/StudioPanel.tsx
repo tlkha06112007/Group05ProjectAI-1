@@ -1584,10 +1584,8 @@ export function StudioPanel() {
         {!lesson && stream.progress.liveScenes.length > 0 ? (
           <PremierePlayer
             scenes={stream.progress.liveScenes}
-            voice={voice}
             language={stream.progress.language ?? language}
             running={busy}
-            autostart={busy}
             done={stream.progress.done}
             progress={stream.progress.percent}
             lessonId={stream.progress.lessonId ?? ""}

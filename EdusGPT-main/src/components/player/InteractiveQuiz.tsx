@@ -96,7 +96,8 @@ const COPY = {
  * pause would let the room "answer" one question and sail past the rest.
  */
 export function InteractiveQuiz({ sceneId, question, options, questions, language, autoNextPending, onAnswer }: InteractiveQuizProps) {
-  const t = useCopy(COPY);
+  const uiLang = useLang();
+  const t = COPY[lessonUiLang(language, uiLang)];
   const rawBank = quizQuestionsOf({ question, options, questions });
   const bank = useMemo(
     () => rawBank.map((q, idx) => sanitizeQuizQuestion(q, idx + 1, language)),
