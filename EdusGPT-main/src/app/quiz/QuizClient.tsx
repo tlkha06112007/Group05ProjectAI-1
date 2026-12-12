@@ -160,9 +160,10 @@ const COPY = {
 
 interface QuizClientProps {
   courseId: string | null;
+  initialSetId?: string | null;
 }
 
-export function QuizClient({ courseId }: QuizClientProps) {
+export function QuizClient({ courseId, initialSetId = null }: QuizClientProps) {
   const t = useCopy(COPY);
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [loading, setLoading] = useState(true);
@@ -170,7 +171,7 @@ export function QuizClient({ courseId }: QuizClientProps) {
   const [submitted, setSubmitted] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [activeSetId, setActiveSetId] = useState<string | null>(null);
+  const [activeSetId, setActiveSetId] = useState<string | null>(initialSetId);
   const [shuffleSeed, setShuffleSeed] = useState(0);
   const [questionCount, setQuestionCount] = useState<number>(10);
   const [generating, setGenerating] = useState(false);
@@ -255,8 +256,12 @@ export function QuizClient({ courseId }: QuizClientProps) {
       setActiveSetId(null);
       return;
     }
-    setActiveSetId((prev) => (prev && quizSets.some((s) => s.id === prev) ? prev : quizSets[0].id));
-  }, [quizSets]);
+    setActiveSetId((prev) => {
+      if (prev && quizSets.some((s) => s.id === prev)) return prev;
+      if (initialSetId && quizSets.some((s) => s.id === initialSetId)) return initialSetId;
+      return quizSets[0].id;
+    });
+  }, [quizSets, initialSetId]);
 
   const activeQuizSet = useMemo(() => {
     if (quizSets.length === 0) return null;

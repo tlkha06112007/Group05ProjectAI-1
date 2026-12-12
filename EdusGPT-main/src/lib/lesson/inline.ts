@@ -339,6 +339,38 @@ function wrapBareProseInLatex(formula: string): string {
     .join("");
 }
 
+const TEXT_CONTAINER_PATTERN =
+  /\\(?:text|mathrm|mathbf|mathit|mathsf|mathtt|mathcal|mathbb|mathfrak|operatorname)\{(?:[^{}]|\{[^{}]*\})*\}/g;
+
+const TEXT_MODE_MATH_COMMANDS: ReadonlyArray<[RegExp, string]> = [
+  [/\\cdot(?![a-zA-Z])/g, "·"],
+  [/\\times(?![a-zA-Z])/g, "×"],
+  [/\\div(?![a-zA-Z])/g, "÷"],
+  [/\\pm(?![a-zA-Z])/g, "±"],
+  [/\\mp(?![a-zA-Z])/g, "∓"],
+  [/\\to(?![a-zA-Z])/g, "→"],
+  [/\\leftarrow(?![a-zA-Z])/g, "←"],
+  [/\\Rightarrow(?![a-zA-Z])/g, "⇒"],
+  [/\\Leftrightarrow(?![a-zA-Z])/g, "⇔"],
+  [/\\le(?![a-zA-Z])/g, "≤"],
+  [/\\ge(?![a-zA-Z])/g, "≥"],
+  [/\\neq(?![a-zA-Z])/g, "≠"],
+  [/\\approx(?![a-zA-Z])/g, "≈"],
+  [/\\infty(?![a-zA-Z])/g, "∞"],
+];
+
+/**
+ * Replaces math-mode-only commands inside `\text{...}`-like containers with
+ * Unicode equivalents so KaTeX does not render them as red parse errors.
+ */
+function sanitizeTextContainer(container: string): string {
+  let out = container;
+  for (const [pattern, replacement] of TEXT_MODE_MATH_COMMANDS) {
+    out = out.replace(pattern, replacement);
+  }
+  return out;
+}
+
 /**
  * Cleans up and normalizes math formula strings for KaTeX.
  * Handles outer wrappers, Unicode math symbols, operators, and missing function backslashes.
@@ -376,6 +408,16 @@ export function cleanLatex(formula: string): string {
 
   // Remove trailing bare backslash if any
   s = s.replace(/\\\s*$/, "");
+
+  // Protect \text{...}-like containers during Unicode -> math-command
+  // replacements so text-mode characters (like `·` in `\text{N·m}`) are not
+  // rewritten into math-mode-only commands (`\cdot`) that fail inside `\text{}`.
+  const protectedTextContainers: string[] = [];
+  s = s.replace(TEXT_CONTAINER_PATTERN, (container) => {
+    const idx = protectedTextContainers.length;
+    protectedTextContainers.push(sanitizeTextContainer(container));
+    return `\uE002C${idx}\uE003`;
+  });
 
   // Unicode and ASCII arrows
   s = s.replace(/→|->/g, "\\to ");
@@ -430,6 +472,10 @@ export function cleanLatex(formula: string): string {
   s = s.replace(/<=/g, "\\le ");
   s = s.replace(/>=/g, "\\ge ");
   s = s.replace(/!=/g, "\\neq ");
+
+  if (protectedTextContainers.length > 0) {
+    s = s.replace(/\uE002C(\d+)\uE003/g, (_, idxStr) => protectedTextContainers[Number(idxStr)] ?? "");
+  }
 
   // If prose + multiple inline $...$ leaked into a standalone formula field,
   // strip those unescaped $ pairs so KaTeX parses the math cleanly while

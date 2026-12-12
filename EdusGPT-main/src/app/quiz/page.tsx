@@ -15,6 +15,8 @@ export default async function QuizPage({ searchParams }: QuizPageProps) {
   const sp = await searchParams;
   const raw = sp.c;
   const courseId = typeof raw === "string" && raw ? raw : null;
+  const rawSet = sp.set;
+  const initialSetId = typeof rawSet === "string" && rawSet ? rawSet : null;
 
-  return <QuizClient courseId={courseId} />;
+  return <QuizClient courseId={courseId} initialSetId={initialSetId} />;
 }
