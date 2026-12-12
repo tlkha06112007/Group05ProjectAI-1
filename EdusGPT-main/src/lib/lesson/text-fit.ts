@@ -29,10 +29,10 @@ export const TEXT_HEIGHT_TABLE: Record<number, readonly number[]> = {
 
 /** The type sizes the slide CSS asks for, in the same units as the table. */
 export const BLOCK_TYPE_CQW = {
-  title: 5.2,
-  subtitle: 1.7,
-  text: 1.4,
-  card: 1.4,
+  title: 3.7,
+  subtitle: 1.85,
+  text: 1.7,
+  card: 1.7,
   label: 1.05,
   formula: 1.8,
 } as const;
