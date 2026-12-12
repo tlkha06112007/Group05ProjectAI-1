@@ -646,14 +646,14 @@
      smallest slide fits every slide, and the title on a 1920px fullscreen deck
      is genuinely 4x the title on a 490px embedded one. */
   .scene-title {
-    font-size: 5.2cqw;
-    line-height: 1.04;
-    letter-spacing: -0.03em;
+    font-size: 3.7cqw;
+    line-height: 1.08;
+    letter-spacing: -0.025em;
     color: var(--slide-ink);
   }
 
   .scene-sub {
-    font-size: 1.7cqw;
+    font-size: 1.85cqw;
     color: var(--slide-ink-soft);
   }
 
@@ -837,14 +837,14 @@
      step. `.scene-narration` is deliberately not in it: the caption is read at a
      distance and never shrinks with the slide it belongs to. */
   .scene-title {
-    font-size: calc(5.2cqw * var(--slide-fit, 1));
+    font-size: calc(3.7cqw * var(--slide-fit, 1));
     line-height: 1.12;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.025em;
     color: var(--slide-ink);
   }
 
   .scene-sub {
-    font-size: calc(1.7cqw * var(--slide-fit, 1));
+    font-size: calc(1.85cqw * var(--slide-fit, 1));
     color: var(--slide-ink-soft);
   }
 
@@ -882,8 +882,8 @@
      an unbounded bullet on a short slide pushes the ones below it off the
      bottom — which is silent content loss, the one failure a slide cannot have. */
   .scene-bullet {
-    font-size: calc(1.35cqw * var(--slide-fit, 1));
-    padding: 1.1cqw 1.4cqw;
+    font-size: calc(1.75cqw * var(--slide-fit, 1));
+    padding: 1.3cqw 1.6cqw;
     border-radius: 0.85cqw;
     background: var(--slide-bg-sunk);
     border: 1px solid color-mix(in srgb, var(--slide-rule) 85%, transparent);
@@ -917,8 +917,8 @@
   }
 
   .scene-step {
-    font-size: calc(1.4cqw * var(--slide-fit, 1));
-    padding: 0.75cqw 0;
+    font-size: calc(1.75cqw * var(--slide-fit, 1));
+    padding: 0.9cqw 0;
     border-top: 1px solid var(--slide-rule);
     color: var(--slide-ink-soft);
     min-width: 0;
@@ -977,7 +977,7 @@
   }
 
   .scene-layout-cover .scene-title {
-    font-size: calc(8cqw * var(--slide-fit, 1));
+    font-size: calc(5.8cqw * var(--slide-fit, 1));
     line-height: 1.08;
     text-wrap: balance;
   }
@@ -1082,7 +1082,7 @@
   }
 
   .scene-block-title {
-    font-size: calc(5.2cqw * var(--slide-fit, 1));
+    font-size: calc(3.7cqw * var(--slide-fit, 1));
     line-height: 1.04;
     letter-spacing: -0.03em;
     font-weight: 700;
@@ -1091,13 +1091,13 @@
   }
 
   .scene-block-sub {
-    font-size: calc(1.7cqw * var(--slide-fit, 1));
+    font-size: calc(1.85cqw * var(--slide-fit, 1));
     line-height: 1.35;
     color: var(--slide-ink-soft);
   }
 
   .scene-block-text {
-    font-size: calc(1.4cqw * var(--slide-fit, 1));
+    font-size: calc(1.7cqw * var(--slide-fit, 1));
     line-height: 1.5;
     color: var(--slide-ink-soft);
   }
@@ -1445,14 +1445,14 @@
   }
 
   .scene-layout-spotlight .scene-title {
-    font-size: calc(6.6cqw * var(--slide-fit, 1));
-    line-height: 1.02;
+    font-size: calc(4.6cqw * var(--slide-fit, 1));
+    line-height: 1.06;
   }
 
   .scene-layout-spotlight:has(.scene-body) .scene-title,
   .scene-layout-spotlight:has(.scene-content-text) .scene-title {
-    font-size: calc(3.8cqw * var(--slide-fit, 1));
-    line-height: 1.18;
+    font-size: calc(3.5cqw * var(--slide-fit, 1));
+    line-height: 1.16;
   }
 
   .scene-layout-spotlight .scene-rule {
@@ -1486,13 +1486,13 @@
   }
 
   .scene-layout-quote .scene-title {
-    font-size: calc(4.4cqw * var(--slide-fit, 1));
-    line-height: 1.12;
+    font-size: calc(3.6cqw * var(--slide-fit, 1));
+    line-height: 1.14;
     font-weight: 600;
   }
 
   .scene-layout-quote .scene-sub {
-    font-size: calc(1.5cqw * var(--slide-fit, 1));
+    font-size: calc(1.75cqw * var(--slide-fit, 1));
     color: var(--slide-accent);
   }
 
