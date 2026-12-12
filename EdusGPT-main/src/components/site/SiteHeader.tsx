@@ -16,11 +16,9 @@ import {
 import { AiKeyBadge } from "./AiKeyBadge";
 import { LocaleSwitcher } from "./LocaleSwitcher";
 import { useTheme } from "./ThemeProvider";
-import { Flame, HelpCircle } from "lucide-react";
+import { HelpCircle } from "lucide-react";
 import { useCopy, useLang } from "@/i18n/provider";
 import { getActiveLessonId } from "@/lib/lesson/storage";
-import { getStudentProfile, type StudentProfile, STUDENT_PROFILE_CHANGED_EVENT } from "@/lib/student/profile";
-import { StudentProgressModal } from "@/components/student/StudentProgressModal";
 import { useTutorial } from "@/components/tutorial/TutorialContext";
 
 const COPY = {
@@ -65,18 +63,7 @@ export function SiteHeader() {
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeLessonHref, setActiveLessonHref] = useState("/lesson");
-  const [mounted, setMounted] = useState(false);
-  const [studentProfile, setStudentProfile] = useState<StudentProfile>(getStudentProfile());
-  const [progressModalOpen, setProgressModalOpen] = useState(false);
   const { theme, setTheme } = useTheme();
-
-  useEffect(() => {
-    setMounted(true);
-    setStudentProfile(getStudentProfile());
-    const handleProfileChange = () => setStudentProfile(getStudentProfile());
-    window.addEventListener(STUDENT_PROFILE_CHANGED_EVENT, handleProfileChange);
-    return () => window.removeEventListener(STUDENT_PROFILE_CHANGED_EVENT, handleProfileChange);
-  }, []);
 
   // Keep track of active lesson to preserve currently watched lesson when clicking "Trình phát"
   useEffect(() => {
@@ -149,23 +136,8 @@ export function SiteHeader() {
             </Link>
           </div>
 
-          {/* Right: Streak & Level, Quick CTA, AiKeyBadge, Locale */}
+          {/* Right: Quick CTA, AiKeyBadge, Locale */}
           <div className="flex items-center justify-end gap-2 shrink-0">
-            {/* Student Gamification: Streak & Level */}
-            <button
-              type="button"
-              data-tour="streak"
-              onClick={() => setProgressModalOpen(true)}
-              className="flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-xs font-bold text-amber-700 dark:text-amber-300 shadow-sm transition-all hover:bg-amber-500/20 hover:scale-105 active:scale-95"
-              title={lang === "vi" ? "Chuỗi ngày học tập & Thành tích cá nhân" : "Learning Streak & Achievements"}
-            >
-              <Flame className="h-3.5 w-3.5 text-amber-400 fill-amber-400/20" />
-              <span suppressHydrationWarning>{mounted ? studentProfile.streak : 1}</span>
-              <span className="hidden lg:inline text-[10px] text-amber-400/80 font-semibold" suppressHydrationWarning>
-                · {lang === "vi" ? `Cấp ${mounted ? studentProfile.level : 1}` : `Lvl ${mounted ? studentProfile.level : 1}`}
-              </span>
-            </button>
-
             <div className="hidden sm:block">
               <AiKeyBadge compact />
             </div>
@@ -199,11 +171,6 @@ export function SiteHeader() {
           </div>
         </div>
       </header>
-
-      <StudentProgressModal
-        open={progressModalOpen}
-        onClose={() => setProgressModalOpen(false)}
-      />
 
       {/* YouTube-style Navigation Drawer (Slide-over from Left) */}
       {drawerOpen ? (

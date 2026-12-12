@@ -38,6 +38,7 @@ import { ChapterList } from "./ChapterList";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { FlashcardModal } from "./FlashcardModal";
 import { QuizModal } from "./QuizModal";
+import { QuizEntryModal } from "./QuizEntryModal";
 import { TeacherVoice, type CachedNarration, type VoiceState } from "./TeacherVoice";
 import { LessonLoadingModal } from "./LessonLoadingModal";
 import { createNarrationChannel, setChannelWords } from "@/lib/karaoke";
@@ -156,6 +157,7 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
   const [helpOpen, setHelpOpen] = useState(false);
   const [flashcardsOpen, setFlashcardsOpen] = useState(initialMode === "flashcard");
   const [quizOpen, setQuizOpen] = useState(initialMode === "quiz");
+  const [quizEntryOpen, setQuizEntryOpen] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   /** Where the exported file went, so a silent save never looks like a dud. */
   const [exportNotice, setExportNotice] = useState<string | null>(null);
@@ -1119,14 +1121,15 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
                   </div>
                 )}
               </div>
-              <Link
-                href={`/quiz?c=${encodeURIComponent(lesson.id)}`}
+              <button
+                type="button"
+                onClick={() => setQuizEntryOpen(true)}
                 className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-gold-500/40 bg-gold-500/10 px-2.5 py-1.5 text-xs font-semibold text-gold-300 transition-colors hover:bg-gold-500/20"
                 title={t.playerQuizTitle}
               >
                 <HelpCircle className="h-3.5 w-3.5 text-gold-400" />
                 {t.playerQuiz}
-              </Link>
+              </button>
 
               <Link
                 href={`/flashcard?c=${encodeURIComponent(lesson.id)}`}
@@ -1274,6 +1277,12 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
       <ShortcutsDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
       <FlashcardModal open={flashcardsOpen} lesson={lesson} onClose={() => setFlashcardsOpen(false)} />
       <QuizModal open={quizOpen} lesson={lesson} onClose={() => setQuizOpen(false)} />
+      <QuizEntryModal
+        open={quizEntryOpen}
+        lesson={lesson}
+        onClose={() => setQuizEntryOpen(false)}
+        onLessonUpdated={(updated) => setLesson(updated)}
+      />
     </>
   );
 }
