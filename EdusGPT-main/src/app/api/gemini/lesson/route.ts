@@ -1043,9 +1043,16 @@ function ensureClosingScenes(
   scenes: Array<Record<string, unknown>>,
   duration: number,
   language = "vi",
+  includeQuiz = true,
 ): void {
   const isVi = language.trim().toLowerCase() === "vi" || language.trim().toLowerCase().startsWith("vi-");
   const has = (kind: string) => scenes.some((scene) => scene.kind === kind);
+
+  if (!includeQuiz) {
+    for (let i = scenes.length - 1; i >= 0; i -= 1) {
+      if (scenes[i]?.kind === "quiz") scenes.splice(i, 1);
+    }
+  }
 
   // A quiz scene that lost its body in generation is invisible to the player
   // (no UI mounts, no gate arms), so it must not count as "the quiz exists".
@@ -1141,6 +1148,46 @@ function ensureClosingScenes(
                 },
               ],
             },
+  if (includeQuiz && !hasQuiz) {
+    scenes.push({
+      kind: "quiz",
+      accent: "gold",
+      title: "Kiểm tra lại xem bạn đã hiểu chưa",
+      subtitle: "Chọn đáp án đúng về nội dung vừa học.",
+      bullets: [
+        "Đọc lại tóm tắt ở slide trước nếu chưa nhớ.",
+        "Chọn một đáp án, bạn sẽ được giải thích ngay.",
+      ],
+      narration:
+        "Mình cùng kiểm tra lại xem bạn đã nắm được chưa. " +
+        "Đọc câu hỏi và chọn đáp án mình nghĩ là đúng. Chọn sai cũng không sao, mình sẽ giải thích lại ngay tại đây, " +
+        "và đó là cách nhanh nhất để biết mình cần xem lại phần nào.",
+      duration,
+      quiz: {
+        question: "Bạn đã nắm được nội dung chính của bài học này chưa?",
+        options: [
+          {
+            text: "Rồi, mình hiểu và tự giải thích lại được cho bạn nghe",
+            isCorrect: true,
+            explanation: "Đó là đúng. Tự kể lại bằng lời mình mới thật sự nắm.",
+          },
+          {
+            text: "Mình hiểu phần đầu, phần sau hơi mơ hồ",
+            isCorrect: false,
+            explanation:
+              "Không sao. Xem lại phần cuối, đó là phần hay quên nhất.",
+          },
+          {
+            text: "Chưa, mình thấy hơi nhiều thông tin",
+            isCorrect: false,
+            explanation:
+              "Bài dài là chủ ý. Xem lại dàn ý theo thứ tự, từng phần một sẽ dễ hơn.",
+          },
+          {
+            text: "Chưa, mình muốn xem ví dụ thực tế thêm",
+            isCorrect: false,
+            explanation:
+              "Phần ví dụ gần cuối bài. Đọc nó sẽ giúp bạn thấy bài học dùng được thế nào.",
           },
     );
   }
@@ -1345,7 +1392,9 @@ export async function POST(request: NextRequest) {
     length.scenes[1],
     Math.max(length.scenes[0], Math.round(body.sceneCount ?? length.scenes[1])),
   );
-  const quizPlan = calculateOptimalQuizPlan(sceneCount, body.quizSettings);
+  const effectiveQuizSettings =
+    body.quizSettings?.enabled === true ? body.quizSettings : { enabled: false };
+  const quizPlan = calculateOptimalQuizPlan(sceneCount, effectiveQuizSettings);
   // Clamped into the preset's own range, not into a global 0.5–60. A client that
   // sends a fixed 8 (which is what the studio does — it has no minutes control of
   // its own) would otherwise silently shrink a 60–95 scene lesson to eight
@@ -2104,6 +2153,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         // summary so a full deck never loses its tail to the coerce slice.
         if (scenes.length > MAX_LESSON_SCENES - 3) scenes.length = MAX_LESSON_SCENES - 3;
         ensureClosingScenes(scenes, perScene(planned.length), language);
+        ensureClosingScenes(scenes, perScene(planned.length), quizPlan.enabled);
 
         // ---------- stage 3: the practice banks and the recap diagram ----------
         // One extra call turns the finished deck into exercises: every question

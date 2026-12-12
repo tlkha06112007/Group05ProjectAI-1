@@ -1390,90 +1390,94 @@ export function LibraryPanel() {
                         <div className="mt-3 h-1.5" />
                       )}
 
-                      {/* Card Footer: Clean, 2 Action Items + Context Menu */}
-                      <div className="mt-auto flex items-center gap-2 pt-3 border-t border-ink-800">
-                        <Link
-                          href={`/lesson?c=${encodeURIComponent(course.id)}`}
-                          className="btn-primary flex-1 justify-center py-2 text-xs font-semibold shadow-sm"
-                          title={t.libraryOpen}
-                        >
-                          <Play className="h-3.5 w-3.5 fill-current" />
-                          <span>{t.libraryOpen}</span>
-                        </Link>
-
-                        <Link
-                          href={`/quiz?c=${encodeURIComponent(course.id)}`}
-                          className="btn-ghost py-2 text-xs font-semibold"
-                          title={t.libraryQuizTitle}
-                        >
-                          <HelpCircle className="h-3.5 w-3.5 text-gold-500" />
-                          <span>{t.libraryQuiz}</span>
-                        </Link>
-
-                        {/* 3-dots Context Menu Container */}
-                        <div className="course-menu-container relative">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setActiveMenuId(isMenuOpen ? null : course.id)
-                            }
-                            className="btn-icon h-8 w-8 text-mist-400 hover:text-mist-100"
-                            title={t.moreOptions}
-                            aria-label={t.moreOptions}
+                      {/* Card Footer: 2-row layout (Start Learning + menu on row 1, Quiz + Flashcards on row 2) */}
+                      <div className="mt-auto flex flex-col gap-2 pt-3 border-t border-ink-800">
+                        <div className="flex items-center gap-2">
+                          <Link
+                            href={`/lesson?c=${encodeURIComponent(course.id)}`}
+                            className="btn-primary flex-1 justify-center py-2 text-xs font-semibold shadow-sm"
+                            title={t.libraryOpen}
                           >
-                            <MoreVertical className="h-4 w-4" />
-                          </button>
+                            <Play className="h-3.5 w-3.5 fill-current" />
+                            <span>{t.libraryOpen}</span>
+                          </Link>
 
-                          {/* Floating Context Popover Menu */}
-                          {isMenuOpen ? (
-                            <div className="absolute right-0 bottom-full mb-1.5 z-30 w-48 rounded-xl border border-ink-700 bg-ink-950 p-1.5 shadow-2xl animate-fade-in">
-                              <Link
-                                href={`/flashcard?c=${encodeURIComponent(course.id)}`}
-                                className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-mist-200 hover:bg-ink-800 hover:text-mist-50"
-                                onClick={() => setActiveMenuId(null)}
-                              >
-                                <Sparkles className="h-3.5 w-3.5 text-brand-400" />
-                                <span>{t.libraryFlashcard}</span>
-                              </Link>
+                          {/* 3-dots Context Menu Container */}
+                          <div className="course-menu-container relative">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setActiveMenuId(isMenuOpen ? null : course.id)
+                              }
+                              className="btn-icon h-8 w-8 text-mist-400 hover:text-mist-100"
+                              title={t.moreOptions}
+                              aria-label={t.moreOptions}
+                            >
+                              <MoreVertical className="h-4 w-4" />
+                            </button>
 
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingTagCourse(course);
-                                  setActiveMenuId(null);
-                                }}
-                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-mist-200 hover:bg-ink-800 hover:text-mist-50"
-                              >
-                                <Tag className="h-3.5 w-3.5 text-brand-400" />
-                                <span>{lang === "vi" ? "Đổi thẻ môn học" : "Change Subject Tag"}</span>
-                              </button>
+                            {/* Floating Context Popover Menu */}
+                            {isMenuOpen ? (
+                              <div className="absolute right-0 bottom-full mb-1.5 z-30 w-48 rounded-xl border border-ink-700 bg-ink-950 p-1.5 shadow-2xl animate-fade-in">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingTagCourse(course);
+                                    setActiveMenuId(null);
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-mist-200 hover:bg-ink-800 hover:text-mist-50"
+                                >
+                                  <Tag className="h-3.5 w-3.5 text-brand-400" />
+                                  <span>{lang === "vi" ? "Đổi thẻ môn học" : "Change Subject Tag"}</span>
+                                </button>
 
-                              <button
-                                type="button"
-                                onClick={() => openSettings(course)}
-                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-mist-200 hover:bg-ink-800 hover:text-mist-50"
-                              >
-                                <Settings className="h-3.5 w-3.5 text-mist-400" />
-                                <span>{t.librarySettings}</span>
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openSettings(course)}
+                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-mist-200 hover:bg-ink-800 hover:text-mist-50"
+                                >
+                                  <Settings className="h-3.5 w-3.5 text-mist-400" />
+                                  <span>{t.librarySettings}</span>
+                                </button>
 
-                              <div className="my-1 border-t border-ink-800" />
+                                <div className="my-1 border-t border-ink-800" />
 
-                              <button
-                                type="button"
-                                onClick={() => void remove(course.id)}
-                                disabled={busyId === course.id}
-                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-red-500 hover:bg-red-500/10 hover:text-red-600"
-                              >
-                                {busyId === course.id ? (
-                                  <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                )}
-                                <span>{t.libraryDelete}</span>
-                              </button>
-                            </div>
-                          ) : null}
+                                <button
+                                  type="button"
+                                  onClick={() => void remove(course.id)}
+                                  disabled={busyId === course.id}
+                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-red-500 hover:bg-red-500/10 hover:text-red-600"
+                                >
+                                  {busyId === course.id ? (
+                                    <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  )}
+                                  <span>{t.libraryDelete}</span>
+                                </button>
+                              </div>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <Link
+                            href={`/quiz?c=${encodeURIComponent(course.id)}`}
+                            className="btn-ghost justify-center py-1.5 text-xs font-semibold"
+                            title={t.libraryQuizTitle}
+                          >
+                            <HelpCircle className="h-3.5 w-3.5 text-gold-500" />
+                            <span>{t.libraryQuiz}</span>
+                          </Link>
+
+                          <Link
+                            href={`/flashcard?c=${encodeURIComponent(course.id)}`}
+                            className="btn-ghost justify-center py-1.5 text-xs font-semibold"
+                            title={t.libraryFlashcard}
+                          >
+                            <Sparkles className="h-3.5 w-3.5 text-brand-400" />
+                            <span>{t.libraryFlashcard}</span>
+                          </Link>
                         </div>
                       </div>
                     </div>

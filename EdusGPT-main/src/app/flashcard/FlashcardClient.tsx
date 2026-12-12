@@ -10,16 +10,20 @@ import {
   Shuffle,
   Volume2,
   LoaderCircle,
-  Play,
   RotateCw,
-  Flame,
   CheckCircle2,
   Layers,
-  ArrowRight,
+  Plus,
+  Trash2,
 } from "lucide-react";
 import katex from "katex";
 import { cleanLatex } from "@/lib/lesson/inline";
 import type { Lesson, LessonScene } from "@/lib/lesson/types";
+import {
+  hasSavedAiFlashcards,
+  loadFlashcardProgress,
+  saveFlashcardProgress,
+} from "@/lib/lesson/flashcard-progress";
 import { SAMPLE_LESSON } from "@/lib/lesson/sample-lesson";
 import { useCopy } from "@/i18n/provider";
 import { InlineText } from "@/components/player/InlineText";
@@ -133,6 +137,24 @@ const COPY = {
     defaultConcept: "Core concept to remember",
     listenAudio: "Listen to pronunciation",
     pageHeading: "Flashcards: {title}",
+    masteredCounter: "Mastered",
+    reviewCounter: "Need review",
+    filterAll: "All ({n})",
+    filterMastered: "Mastered ({n})",
+    filterReview: "Need review ({n})",
+    markMasteredBtn: "Mastered",
+    markReviewBtn: "Need review",
+    generateAiBtn: "Generate AI Flashcards",
+    regenerateAiBtn: "Regenerate with AI",
+    generatingAiBtn: "Generating…",
+    aiSourceBadge: "AI Generated",
+    cardCountUnit: "{n} cards",
+    deleteAiDeckBtn: "Delete AI deck",
+    deletingBtn: "Deleting…",
+    deleteCardBtn: "Delete card",
+    deleteDeckTitle: "Delete AI flashcards?",
+    deleteDeckDesc: "Remove the AI-generated flashcards from this lesson? Slide-based fallback cards will still remain available.",
+    cancelBtn: "Cancel",
   },
   vi: {
     backToLesson: "Quay lại bài giảng",
@@ -162,6 +184,24 @@ const COPY = {
     defaultConcept: "Khái niệm cốt lõi cần ghi nhớ",
     listenAudio: "Nghe phát âm",
     pageHeading: "Thẻ ghi nhớ: {title}",
+    masteredCounter: "Đã học kỹ",
+    reviewCounter: "Cần review lại",
+    filterAll: "Tất cả ({n})",
+    filterMastered: "Đã học kỹ ({n})",
+    filterReview: "Cần review lại ({n})",
+    markMasteredBtn: "Đã học kỹ",
+    markReviewBtn: "Cần review lại",
+    generateAiBtn: "Tạo Flashcards (AI)",
+    regenerateAiBtn: "Tạo lại bằng AI",
+    generatingAiBtn: "Đang tạo thẻ…",
+    aiSourceBadge: "Thẻ do AI tạo",
+    cardCountUnit: "{n} thẻ",
+    deleteAiDeckBtn: "Xóa bộ AI",
+    deletingBtn: "Đang xóa…",
+    deleteCardBtn: "Xóa thẻ",
+    deleteDeckTitle: "Xóa bộ Flashcards AI?",
+    deleteDeckDesc: "Bạn có chắc chắn muốn xóa toàn bộ thẻ ghi nhớ do AI tạo của bài học này? (Hệ thống vẫn có thể hiển thị lại thẻ mặc định từ slide nếu bài có nội dung).",
+    cancelBtn: "Hủy",
   },
 };
 
@@ -176,6 +216,14 @@ export function FlashcardClient({ courseId }: FlashcardClientProps) {
   const [shuffled, setShuffled] = useState(false);
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [masteredIds, setMasteredIds] = useState<Set<string>>(new Set());
+  const [reviewIds, setReviewIds] = useState<Set<string>>(new Set());
+  const [filterMode, setFilterMode] = useState<"all" | "mastered" | "review">("all");
+  const [cardCount, setCardCount] = useState<number>(12);
+  const [generating, setGenerating] = useState(false);
+  const [genError, setGenError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteDeckOpen, setDeleteDeckOpen] = useState(false);
 
   // Load lesson
   useEffect(() => {
@@ -234,15 +282,162 @@ export function FlashcardClient({ courseId }: FlashcardClientProps) {
     };
   }, [courseId]);
 
+  const isAiDeck = hasSavedAiFlashcards(lesson);
+
   const rawCards = useMemo(() => {
-    if (!lesson?.scenes) return [];
+    if (!lesson) return [];
+    if (hasSavedAiFlashcards(lesson)) {
+      return lesson.flashcards.map((fc) => ({
+        id: fc.id,
+        category: fc.category,
+        keyword: fc.keyword,
+        definition: fc.definition,
+        bullets: fc.bullets || [],
+        formula: fc.formula,
+        explanation: fc.explanation,
+      }));
+    }
+    if (!lesson.scenes) return [];
     return buildLessonFlashcards(lesson.scenes, t);
   }, [lesson, t]);
+
+  useEffect(() => {
+    if (!lesson?.id) return;
+    const saved = loadFlashcardProgress(lesson.id);
+    setMasteredIds(saved.masteredIds);
+    setReviewIds(saved.reviewIds);
+  }, [lesson?.id]);
+
+  const toggleMastered = useCallback(
+    (cardId: string) => {
+      const nextMastered = new Set(masteredIds);
+      const nextReview = new Set(reviewIds);
+      if (nextMastered.has(cardId)) {
+        nextMastered.delete(cardId);
+      } else {
+        nextMastered.add(cardId);
+        nextReview.delete(cardId);
+      }
+      setMasteredIds(nextMastered);
+      setReviewIds(nextReview);
+      saveFlashcardProgress(lesson?.id, nextMastered, nextReview);
+    },
+    [lesson?.id, masteredIds, reviewIds],
+  );
+
+  const toggleReview = useCallback(
+    (cardId: string) => {
+      const nextMastered = new Set(masteredIds);
+      const nextReview = new Set(reviewIds);
+      if (nextReview.has(cardId)) {
+        nextReview.delete(cardId);
+      } else {
+        nextReview.add(cardId);
+        nextMastered.delete(cardId);
+      }
+      setMasteredIds(nextMastered);
+      setReviewIds(nextReview);
+      saveFlashcardProgress(lesson?.id, nextMastered, nextReview);
+    },
+    [lesson?.id, masteredIds, reviewIds],
+  );
+
+  const handleGenerateFlashcards = useCallback(async () => {
+    if (!lesson?.id || generating) return;
+    setGenerating(true);
+    setGenError(null);
+    try {
+      const response = await fetch("/api/courses/flashcards", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          courseId: lesson.id,
+          cardCount,
+        }),
+      });
+      const payload = (await response.json()) as {
+        error?: string;
+        lesson?: Lesson;
+      };
+      if (!response.ok || !payload.lesson) {
+        throw new Error(payload.error || "Không thể tạo bộ Flashcards mới.");
+      }
+      setLesson(payload.lesson);
+      setMasteredIds(new Set());
+      setReviewIds(new Set());
+      saveFlashcardProgress(payload.lesson.id, new Set(), new Set());
+      setFilterMode("all");
+    } catch (err) {
+      setGenError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setGenerating(false);
+    }
+  }, [cardCount, generating, lesson?.id]);
+
+  const handleDeleteFlashcards = useCallback(
+    async (cardId?: string) => {
+      if (!lesson?.id || deleting) return;
+      setDeleting(true);
+      setGenError(null);
+      try {
+        const query = cardId
+          ? `courseId=${encodeURIComponent(lesson.id)}&cardId=${encodeURIComponent(cardId)}`
+          : `courseId=${encodeURIComponent(lesson.id)}`;
+        const response = await fetch(`/api/courses/flashcards?${query}`, {
+          method: "DELETE",
+        });
+        const payload = (await response.json()) as {
+          error?: string;
+          lesson?: Lesson;
+        };
+        if (!response.ok || !payload.lesson) {
+          throw new Error(payload.error || "Không thể xóa Flashcards.");
+        }
+        setLesson(payload.lesson);
+        if (cardId) {
+          const nextMastered = new Set(masteredIds);
+          nextMastered.delete(cardId);
+          const nextReview = new Set(reviewIds);
+          nextReview.delete(cardId);
+          setMasteredIds(nextMastered);
+          setReviewIds(nextReview);
+          saveFlashcardProgress(payload.lesson.id, nextMastered, nextReview);
+        } else {
+          setMasteredIds(new Set());
+          setReviewIds(new Set());
+          saveFlashcardProgress(payload.lesson.id, new Set(), new Set());
+          setFilterMode("all");
+          setDeleteDeckOpen(false);
+        }
+      } catch (err) {
+        setGenError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setDeleting(false);
+      }
+    },
+    [deleting, lesson?.id, masteredIds, reviewIds],
+  );
 
   const cards = useMemo(() => {
     if (!shuffled) return rawCards;
     return [...rawCards].sort(() => 0.5 - Math.random());
   }, [rawCards, shuffled]);
+
+  const masteredCount = useMemo(
+    () => rawCards.filter((c) => masteredIds.has(c.id)).length,
+    [rawCards, masteredIds],
+  );
+
+  const reviewCount = useMemo(
+    () => rawCards.filter((c) => reviewIds.has(c.id)).length,
+    [rawCards, reviewIds],
+  );
+
+  const visibleCards = useMemo(() => {
+    if (filterMode === "mastered") return cards.filter((c) => masteredIds.has(c.id));
+    if (filterMode === "review") return cards.filter((c) => reviewIds.has(c.id));
+    return cards;
+  }, [cards, filterMode, masteredIds, reviewIds]);
 
   // Audio pronunciation
   const speakText = useCallback(async (cardId: string, text: string) => {
@@ -288,9 +483,27 @@ export function FlashcardClient({ courseId }: FlashcardClientProps) {
           <Sparkles className="mx-auto h-12 w-12 text-mist-500" />
           <h2 className="mt-4 text-lg font-bold text-mist-100">{t.emptyTitle}</h2>
           <p className="mt-2 text-sm text-mist-400">{t.emptyDesc}</p>
+          {lesson?.id ? (
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleGenerateFlashcards()}
+                disabled={generating}
+                className="btn-primary text-xs px-4 py-2 font-semibold"
+              >
+                {generating ? (
+                  <LoaderCircle className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                ) : (
+                  <Plus className="h-3.5 w-3.5 mr-1.5" />
+                )}
+                {generating ? t.generatingAiBtn : t.generateAiBtn}
+              </button>
+              {genError ? <p className="w-full text-xs text-rose-400">{genError}</p> : null}
+            </div>
+          ) : null}
           <div className="mt-6 flex justify-center gap-3">
             {lesson?.id ? (
-              <Link href={`/lesson?c=${encodeURIComponent(lesson.id)}`} className="btn-primary text-xs">
+              <Link href={`/lesson?c=${encodeURIComponent(lesson.id)}`} className="btn-ghost text-xs">
                 {t.backToLesson}
               </Link>
             ) : null}
@@ -369,36 +582,174 @@ export function FlashcardClient({ courseId }: FlashcardClientProps) {
             {t.pageHeading.replace("{title}", lesson?.title || t.lessonFallback)}
           </h2>
 
-          <div className="flex justify-center pt-2">
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <button
               type="button"
               onClick={() => setPracticeOpen(true)}
-              className="btn btn-primary w-full max-w-md py-3 text-sm font-bold shadow-lg"
+              className="btn btn-primary w-full max-w-xs py-3 text-sm font-bold shadow-lg"
             >
               <Sparkles className="h-4 w-4 mr-2" />
               {t.practiceBtn}
             </button>
+
+            <div className="flex items-center gap-2">
+              <select
+                aria-label="Card count"
+                value={cardCount}
+                onChange={(e) => setCardCount(Number(e.target.value))}
+                className="rounded-xl border border-ink-700 bg-ink-950/80 px-2.5 py-2.5 text-xs text-mist-200"
+              >
+                {[8, 12, 18, 24].map((cnt) => (
+                  <option key={cnt} value={cnt}>
+                    {t.cardCountUnit.replace("{n}", String(cnt))}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => void handleGenerateFlashcards()}
+                disabled={generating || !lesson?.id}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-semibold text-emerald-200 transition-colors hover:bg-emerald-500/25 disabled:opacity-50"
+              >
+                {generating ? (
+                  <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Layers className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {generating
+                    ? t.generatingAiBtn
+                    : isAiDeck
+                      ? t.regenerateAiBtn
+                      : t.generateAiBtn}
+                </span>
+              </button>
+              {isAiDeck ? (
+                <button
+                  type="button"
+                  onClick={() => setDeleteDeckOpen(true)}
+                  disabled={deleting || generating || !lesson?.id}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2.5 text-xs font-semibold text-rose-300 transition-colors hover:bg-rose-500/20 disabled:opacity-50"
+                  title={t.deleteAiDeckBtn}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">{t.deleteAiDeckBtn}</span>
+                </button>
+              ) : null}
+            </div>
           </div>
 
-          <div className="flex items-center justify-between border-b border-ink-800/80 pb-3 pt-3 text-xs text-mist-400">
+          {genError ? <p className="text-xs text-rose-400">{genError}</p> : null}
+
+          {/* 2 Study Progress Counters: Đã học kỹ & Cần review lại */}
+          <div className="mx-auto grid max-w-2xl grid-cols-2 gap-3 pt-2">
             <button
               type="button"
-              onClick={() => setShuffled((s) => !s)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-ink-700 bg-ink-900/60 px-2.5 py-1 text-mist-300 hover:text-mist-100"
+              onClick={() => setFilterMode((prev) => (prev === "mastered" ? "all" : "mastered"))}
+              className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-left transition-all ${
+                filterMode === "mastered"
+                  ? "border-emerald-500 bg-emerald-500/15 ring-1 ring-emerald-500/60"
+                  : "border-emerald-500/30 bg-emerald-500/5 hover:border-emerald-500/60"
+              }`}
             >
-              <Shuffle className="h-3.5 w-3.5 text-brand-300" />
-              <span>{shuffled ? t.unshuffle : t.shuffle}</span>
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
+                <div>
+                  <p className="text-xs font-semibold text-emerald-200">{t.masteredCounter}</p>
+                  <p className="text-[11px] text-mist-400">
+                    {masteredCount} / {rawCards.length} {t.cardsUnit}
+                  </p>
+                </div>
+              </div>
+              <span className="font-mono text-xl font-bold text-emerald-300">{masteredCount}</span>
             </button>
 
-            <span className="font-medium text-mist-400">
-              {t.listCount.replace("{n}", String(cards.length))}
-            </span>
+            <button
+              type="button"
+              onClick={() => setFilterMode((prev) => (prev === "review" ? "all" : "review"))}
+              className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-left transition-all ${
+                filterMode === "review"
+                  ? "border-amber-500 bg-amber-500/15 ring-1 ring-amber-500/60"
+                  : "border-amber-500/30 bg-amber-500/5 hover:border-amber-500/60"
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <RotateCw className="h-5 w-5 text-amber-400 shrink-0" />
+                <div>
+                  <p className="text-xs font-semibold text-amber-200">{t.reviewCounter}</p>
+                  <p className="text-[11px] text-mist-400">
+                    {reviewCount} / {rawCards.length} {t.cardsUnit}
+                  </p>
+                </div>
+              </div>
+              <span className="font-mono text-xl font-bold text-amber-300">{reviewCount}</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-800/80 pb-3 pt-3 text-xs text-mist-400">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setFilterMode("all")}
+                className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                  filterMode === "all"
+                    ? "border-brand-500 bg-brand-500/20 text-brand-200"
+                    : "border-ink-700 bg-ink-900/60 text-mist-300 hover:text-mist-100"
+                }`}
+              >
+                {t.filterAll.replace("{n}", String(rawCards.length))}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterMode("mastered")}
+                className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                  filterMode === "mastered"
+                    ? "border-emerald-500 bg-emerald-500/20 text-emerald-200"
+                    : "border-ink-700 bg-ink-900/60 text-mist-300 hover:text-mist-100"
+                }`}
+              >
+                {t.filterMastered.replace("{n}", String(masteredCount))}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterMode("review")}
+                className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                  filterMode === "review"
+                    ? "border-amber-500 bg-amber-500/20 text-amber-200"
+                    : "border-ink-700 bg-ink-900/60 text-mist-300 hover:text-mist-100"
+                }`}
+              >
+                {t.filterReview.replace("{n}", String(reviewCount))}
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {isAiDeck ? (
+                <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                  {t.aiSourceBadge}
+                </span>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setShuffled((s) => !s)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-ink-700 bg-ink-900/60 px-2.5 py-1 text-mist-300 hover:text-mist-100"
+              >
+                <Shuffle className="h-3.5 w-3.5 text-brand-300" />
+                <span>{shuffled ? t.unshuffle : t.shuffle}</span>
+              </button>
+
+              <span className="font-medium text-mist-400">
+                {t.listCount.replace("{n}", String(visibleCards.length))}
+              </span>
+            </div>
           </div>
         </div>
 
         {/* 1. Preview List of all Cards (Xem trước toàn bộ thẻ) */}
         <div className="space-y-4">
-          {cards.map((card, idx) => {
+          {visibleCards.map((card, idx) => {
+            const isMastered = masteredIds.has(card.id);
+            const isReview = reviewIds.has(card.id);
             const catBadge = {
               concept: t.catConcept,
               formula: t.catFormula,
@@ -423,7 +774,13 @@ export function FlashcardClient({ courseId }: FlashcardClientProps) {
             return (
               <div
                 key={card.id}
-                className="panel p-5 sm:p-6 rounded-2xl border border-ink-700 bg-ink-900/70 transition-all hover:border-ink-600 hover:bg-ink-900"
+                className={`panel p-5 sm:p-6 rounded-2xl border bg-ink-900/70 transition-all hover:bg-ink-900 ${
+                  isMastered
+                    ? "border-emerald-500/50"
+                    : isReview
+                      ? "border-amber-500/50"
+                      : "border-ink-700 hover:border-ink-600"
+                }`}
               >
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                   {/* Left content: Keyword, Definition, Examples */}
@@ -491,6 +848,47 @@ export function FlashcardClient({ courseId }: FlashcardClientProps) {
                         </ul>
                       </div>
                     ) : null}
+
+                    {/* Progress toggle actions */}
+                    <div className="flex flex-wrap items-center gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => toggleMastered(card.id)}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                          isMastered
+                            ? "border-emerald-500 bg-emerald-500/20 text-emerald-200"
+                            : "border-ink-700 bg-ink-950/60 text-mist-400 hover:border-emerald-500/50 hover:text-emerald-200"
+                        }`}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>{t.markMasteredBtn}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleReview(card.id)}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                          isReview
+                            ? "border-amber-500 bg-amber-500/20 text-amber-200"
+                            : "border-ink-700 bg-ink-950/60 text-mist-400 hover:border-amber-500/50 hover:text-amber-200"
+                        }`}
+                      >
+                        <RotateCw className="h-3.5 w-3.5" />
+                        <span>{t.markReviewBtn}</span>
+                      </button>
+                      {isAiDeck ? (
+                        <button
+                          type="button"
+                          disabled={deleting}
+                          onClick={() => void handleDeleteFlashcards(card.id)}
+                          title={t.deleteCardBtn}
+                          aria-label={`${t.deleteCardBtn}: ${card.keyword}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-ink-700 bg-ink-950/60 px-2.5 py-1 text-xs font-medium text-mist-400 transition-colors hover:border-rose-500/50 hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span className="hidden sm:inline">{t.deleteCardBtn}</span>
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
 
                   {/* Right side: Visual illustration or icon block */}
@@ -532,7 +930,58 @@ export function FlashcardClient({ courseId }: FlashcardClientProps) {
           open={practiceOpen}
           lesson={lesson}
           onClose={() => setPracticeOpen(false)}
+          onProgressChange={(nextMastered, nextReview) => {
+            setMasteredIds(new Set(nextMastered));
+            setReviewIds(new Set(nextReview));
+          }}
         />
+      ) : null}
+
+      {/* Confirm delete AI flashcards deck */}
+      {deleteDeckOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/80 p-4 backdrop-blur-sm"
+          onClick={() => !deleting && setDeleteDeckOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-ink-700 bg-ink-900 p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-500/15 text-rose-400">
+                <Trash2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-mist-50">{t.deleteDeckTitle}</h3>
+                <p className="text-xs text-mist-400">{lesson?.title}</p>
+              </div>
+            </div>
+
+            <p className="text-xs leading-relaxed text-mist-300">{t.deleteDeckDesc}</p>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteDeckOpen(false)}
+                className="btn-ghost text-xs px-3.5 py-2 rounded-xl"
+              >
+                {t.cancelBtn}
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void handleDeleteFlashcards()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-md hover:bg-rose-500 disabled:opacity-50"
+              >
+                {deleting ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                <span>{deleting ? t.deletingBtn : t.deleteAiDeckBtn}</span>
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
     </div>
   );

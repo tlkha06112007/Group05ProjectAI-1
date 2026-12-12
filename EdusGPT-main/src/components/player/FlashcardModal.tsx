@@ -16,6 +16,11 @@ import {
 import katex from "katex";
 import { cleanLatex } from "@/lib/lesson/inline";
 import type { Lesson, LessonScene } from "@/lib/lesson/types";
+import {
+  hasSavedAiFlashcards,
+  loadFlashcardProgress,
+  saveFlashcardProgress,
+} from "@/lib/lesson/flashcard-progress";
 import { useCopy } from "@/i18n/provider";
 import { InlineText } from "./InlineText";
 
@@ -61,6 +66,8 @@ const COPY = {
     correctAnswerPrefix: "Correct answer",
     markReviewTitle: "Key 1: Need to review this card",
     markMasteredTitle: "Key 2: Mastered this card",
+    key1Label: "Key 1",
+    key2Label: "Key 2",
     badgeSmartRevision: "EdusGPT Smart Revision",
   },
   vi: {
@@ -93,6 +100,8 @@ const COPY = {
     correctAnswerPrefix: "Đáp án chính xác",
     markReviewTitle: "Phím 1: Cần xem lại thẻ này",
     markMasteredTitle: "Phím 2: Đã thuộc thẻ này",
+    key1Label: "Phím 1",
+    key2Label: "Phím 2",
     badgeSmartRevision: "EdusGPT Ôn tập thông minh",
   },
 };
@@ -175,11 +184,33 @@ interface FlashcardModalProps {
   open: boolean;
   lesson: Lesson;
   onClose: () => void;
+  onProgressChange?: (masteredIds: Set<string>, reviewIds: Set<string>) => void;
 }
 
-export function FlashcardModal({ open, lesson, onClose }: FlashcardModalProps) {
+export function FlashcardModal({ open, lesson, onClose, onProgressChange }: FlashcardModalProps) {
   const t = useCopy(COPY);
-  const initialCards = useMemo(() => buildFlashcards(lesson.scenes, t), [lesson.scenes, t]);
+  const initialCards = useMemo(() => {
+    if (hasSavedAiFlashcards(lesson)) {
+      const catPrompts: Record<Flashcard["category"], string> = {
+        concept: t.promptConcept,
+        formula: t.promptFormula,
+        quiz: t.promptQuiz,
+        example: t.promptExample,
+        summary: t.promptSummary,
+      };
+      return lesson.flashcards.map((fc) => ({
+        id: fc.id,
+        category: fc.category,
+        frontTitle: fc.keyword,
+        frontPrompt: catPrompts[fc.category] || t.promptConcept,
+        backSubtitle: fc.definition,
+        backBullets: fc.bullets || [],
+        backFormula: fc.formula,
+        backExplanation: fc.explanation,
+      }));
+    }
+    return buildFlashcards(lesson.scenes, t);
+  }, [lesson, t]);
   const [deck, setDeck] = useState<Flashcard[]>(initialCards);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isFlipped, setIsFlipped] = useState(false);
@@ -191,10 +222,11 @@ export function FlashcardModal({ open, lesson, onClose }: FlashcardModalProps) {
     setDeck(initialCards);
     setCurrentIndex(0);
     setIsFlipped(false);
-    setMasteredIds(new Set());
-    setReviewIds(new Set());
+    const saved = loadFlashcardProgress(lesson.id);
+    setMasteredIds(saved.masteredIds);
+    setReviewIds(saved.reviewIds);
     setIsCompleted(false);
-  }, [initialCards, open]);
+  }, [initialCards, lesson.id, open]);
 
   const currentCard = deck[currentIndex];
 
@@ -216,34 +248,41 @@ export function FlashcardModal({ open, lesson, onClose }: FlashcardModalProps) {
 
   const handleMarkMastered = useCallback(() => {
     if (!currentCard) return;
-    setMasteredIds((prev) => new Set([...prev, currentCard.id]));
-    setReviewIds((prev) => {
-      const next = new Set(prev);
-      next.delete(currentCard.id);
-      return next;
-    });
+    const nextMastered = new Set(masteredIds);
+    nextMastered.add(currentCard.id);
+    const nextReview = new Set(reviewIds);
+    nextReview.delete(currentCard.id);
+    setMasteredIds(nextMastered);
+    setReviewIds(nextReview);
+    saveFlashcardProgress(lesson.id, nextMastered, nextReview);
+    onProgressChange?.(nextMastered, nextReview);
     handleNext();
-  }, [currentCard, handleNext]);
+  }, [currentCard, handleNext, lesson.id, masteredIds, onProgressChange, reviewIds]);
 
   const handleMarkReview = useCallback(() => {
     if (!currentCard) return;
-    setReviewIds((prev) => new Set([...prev, currentCard.id]));
-    setMasteredIds((prev) => {
-      const next = new Set(prev);
-      next.delete(currentCard.id);
-      return next;
-    });
+    const nextReview = new Set(reviewIds);
+    nextReview.add(currentCard.id);
+    const nextMastered = new Set(masteredIds);
+    nextMastered.delete(currentCard.id);
+    setReviewIds(nextReview);
+    setMasteredIds(nextMastered);
+    saveFlashcardProgress(lesson.id, nextMastered, nextReview);
+    onProgressChange?.(nextMastered, nextReview);
     handleNext();
-  }, [currentCard, handleNext]);
+  }, [currentCard, handleNext, lesson.id, masteredIds, onProgressChange, reviewIds]);
 
   const handleRestart = useCallback(() => {
     setDeck(initialCards);
     setCurrentIndex(0);
     setIsFlipped(false);
-    setMasteredIds(new Set());
+    const empty = new Set<string>();
+    setMasteredIds(empty);
     setReviewIds(new Set());
+    saveFlashcardProgress(lesson.id, empty, new Set());
+    onProgressChange?.(new Set(), new Set());
     setIsCompleted(false);
-  }, [initialCards]);
+  }, [initialCards, lesson.id, onProgressChange]);
 
   const handleReviewWeakOnly = useCallback(() => {
     const weakCards = initialCards.filter((c) => reviewIds.has(c.id));
@@ -294,6 +333,12 @@ export function FlashcardModal({ open, lesson, onClose }: FlashcardModalProps) {
   }, [open, handleNext, handlePrev, handleMarkMastered, handleMarkReview, onClose]);
 
   if (!open) return null;
+
+  const deckMasteredCount = deck.filter((c) => masteredIds.has(c.id)).length;
+  const deckReviewCount = deck.filter((c) => reviewIds.has(c.id)).length;
+  const totalWeakCount = initialCards.filter((c) => reviewIds.has(c.id)).length;
+  const isCurrentMastered = currentCard ? masteredIds.has(currentCard.id) : false;
+  const isCurrentReview = currentCard ? reviewIds.has(currentCard.id) : false;
 
   const categoryLabel = {
     concept: t.catConcept,
@@ -383,18 +428,18 @@ export function FlashcardModal({ open, lesson, onClose }: FlashcardModalProps) {
               <h3 className="mt-4 text-lg font-bold text-mist-50">{t.completeTitle}</h3>
               <p className="mt-1 text-sm text-mist-300">
                 {t.completeScore
-                  .replace("{mastered}", String(masteredIds.size))
+                  .replace("{mastered}", String(deckMasteredCount))
                   .replace("{total}", String(deck.length))}
               </p>
 
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-                {reviewIds.size > 0 ? (
+                {totalWeakCount > 0 ? (
                   <button
                     type="button"
                     onClick={handleReviewWeakOnly}
                     className="btn btn-primary text-xs"
                   >
-                    {t.reviewWeak.replace("{count}", String(reviewIds.size))}
+                    {t.reviewWeak.replace("{count}", String(totalWeakCount))}
                   </button>
                 ) : null}
                 <button
@@ -409,15 +454,39 @@ export function FlashcardModal({ open, lesson, onClose }: FlashcardModalProps) {
           ) : currentCard ? (
             /* The Flashcard Box */
             <div className="flex flex-col">
-              <div className="mb-3 flex items-center justify-between text-xs">
-                <span className="rounded-md border border-brand-500/30 bg-brand-500/10 px-2 py-0.5 font-medium text-brand-300">
-                  {categoryLabel}
-                </span>
-                <span className="font-mono text-[11px] text-mist-400">
-                  {t.cardIndex
-                    .replace("{current}", String(currentIndex + 1))
-                    .replace("{total}", String(deck.length))}
-                </span>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded-md border border-brand-500/30 bg-brand-500/10 px-2 py-0.5 font-medium text-brand-300">
+                    {categoryLabel}
+                  </span>
+                  {isCurrentMastered ? (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                      <CheckCircle2 className="h-3 w-3" />
+                      {t.markMastered}
+                    </span>
+                  ) : isCurrentReview ? (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-ember-500/40 bg-ember-500/15 px-2 py-0.5 text-[11px] font-semibold text-ember-300">
+                      <RotateCw className="h-3 w-3" />
+                      {t.markReview}
+                    </span>
+                  ) : null}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1 rounded-md border border-ember-500/35 bg-ember-500/10 px-2 py-0.5 text-[11px] font-semibold text-ember-300">
+                    <span>{t.markReview}:</span>
+                    <span className="font-mono font-bold">{deckReviewCount}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                    <span>{t.markMastered}:</span>
+                    <span className="font-mono font-bold">{deckMasteredCount}</span>
+                  </span>
+                  <span className="font-mono text-[11px] text-mist-400">
+                    {t.cardIndex
+                      .replace("{current}", String(currentIndex + 1))
+                      .replace("{total}", String(deck.length))}
+                  </span>
+                </div>
               </div>
 
               {/* 3D Flip Card Container */}
@@ -426,7 +495,13 @@ export function FlashcardModal({ open, lesson, onClose }: FlashcardModalProps) {
                 role="button"
                 aria-pressed={isFlipped}
                 onClick={() => setIsFlipped((prev) => !prev)}
-                className="group relative flex min-h-[19rem] cursor-pointer flex-col justify-between rounded-xl border border-ink-700 bg-ink-950/70 p-6 shadow-inner transition-all hover:border-brand-500/50 hover:bg-ink-950 focus:border-brand-400 focus:outline-none"
+                className={`group relative flex min-h-[19rem] cursor-pointer flex-col justify-between rounded-xl border bg-ink-950/70 p-6 shadow-inner transition-all hover:bg-ink-950 focus:border-brand-400 focus:outline-none ${
+                  isCurrentMastered
+                    ? "border-emerald-500/50 hover:border-emerald-400"
+                    : isCurrentReview
+                      ? "border-ember-500/50 hover:border-ember-400"
+                      : "border-ink-700 hover:border-brand-500/50"
+                }`}
               >
                 {!isFlipped ? (
                   /* Mặt trước (Front) */
@@ -512,7 +587,7 @@ export function FlashcardModal({ open, lesson, onClose }: FlashcardModalProps) {
                   >
                     <XCircle className="h-4 w-4 text-ember-400" />
                     <span>{t.markReview}</span>
-                    <kbd className="kbd ml-1 text-[10px]">1</kbd>
+                    <kbd className="kbd ml-1 text-[10px]">{t.key1Label}</kbd>
                   </button>
                   <button
                     type="button"
@@ -522,7 +597,7 @@ export function FlashcardModal({ open, lesson, onClose }: FlashcardModalProps) {
                   >
                     <CheckCircle2 className="h-4 w-4 text-brand-300" />
                     <span>{t.markMastered}</span>
-                    <kbd className="kbd ml-1 text-[10px]">2</kbd>
+                    <kbd className="kbd ml-1 text-[10px]">{t.key2Label}</kbd>
                   </button>
                 </div>
               </div>
