@@ -59,28 +59,6 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     },
   },
   {
-    id: "streak",
-    route: "/library",
-    targetSelector: '[data-tour="streak"]',
-    pointerPlacement: "bottom",
-    badge: {
-      vi: "Chuỗi học tập & XP",
-      en: "Gamification",
-    },
-    title: {
-      vi: "Chuỗi ngày học (Streak) & Thăng cấp 🏆",
-      en: "Learning Streak & Level Up 🏆",
-    },
-    description: {
-      vi: "Mỗi ngày bạn học bài và trả lời trắc nghiệm, hệ thống sẽ duy trì Chuỗi ngày (Streak 🔥) và cộng điểm kinh nghiệm (XP) để thăng cấp. Bấm vào đây để xem chi tiết thành tích!",
-      en: "Every day you study and complete quizzes, you build your Streak 🔥 and earn XP to level up. Click here to view your achievements!",
-    },
-    highlightHint: {
-      vi: "Theo dõi chuỗi ngày và level cá nhân",
-      en: "Track your streak and player level",
-    },
-  },
-  {
     id: "library",
     route: "/library",
     targetSelector: '[data-tour="library-filter"]',
