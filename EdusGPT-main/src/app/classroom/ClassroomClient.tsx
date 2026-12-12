@@ -1,32 +1,27 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   CircleCheck,
   CircleX,
-  Globe,
   LoaderCircle,
   Play,
   Sparkles,
   TriangleAlert,
-  X,
 } from "lucide-react";
 import {
   useGenerationStream,
   liveSceneFrom,
   type LiveScene,
-  type RunLogEntry,
 } from "@/components/studio/GenerationTimeline";
 import { PremierePlayer } from "@/components/studio/Premiere";
 import { SlideSurface } from "@/components/player/SlideSurface";
-import { pollinationsImageUrl } from "@/lib/lesson/pollinations";
 import type { Lesson } from "@/lib/lesson/types";
 import { SceneLoader3D } from "@/components/three/SceneLoader3D";
 import { useCopy } from "@/i18n/provider";
-import { pickVoice, DEFAULT_VOICE } from "@/lib/lesson/voices";
 
 /**
  * The room's own sentences, in both languages.
@@ -53,7 +48,7 @@ const COPY = {
     classroomWritingScenes: "Writing the scenes",
     classroomOutlineHint: "Laying out the learning path…",
     classroomWritingHint:
-      "Each scene goes on screen with its narration as soon as it is ready.",
+      "Each scene appears on screen as soon as it is ready.",
     classroomBackHome: "Back to home",
     classroomScene: "Scene",
     classroomPreparing: "The classroom is getting ready…",
@@ -75,7 +70,6 @@ const COPY = {
     loadingTitle: "Creating page content",
     loadingSubtitle: "Generating slides, quizzes and interactive elements...",
     loadingAiWorking: "AI AGENTS AT WORK...",
-    loadingVoicePrep: "Preparing voice-over: {voice}...",
     creatingBadge: "Creating...",
     classroomCancelCreation: "Cancel creation",
   },
@@ -96,7 +90,7 @@ const COPY = {
     classroomWritingScenes: "Đang viết từng cảnh",
     classroomOutlineHint: "Đang sắp xếp lộ trình học…",
     classroomWritingHint:
-      "Xong cảnh nào, lớp học chiếu ngay cảnh đó kèm giọng đọc.",
+      "Xong cảnh nào, lớp học hiển thị ngay cảnh đó.",
     classroomBackHome: "Về trang chủ",
     classroomScene: "Cảnh",
     classroomPreparing: "Lớp học đang chuẩn bị…",
@@ -118,7 +112,6 @@ const COPY = {
     loadingTitle: "Đang tạo nội dung từng trang",
     loadingSubtitle: "Đang tạo slide, câu đố và phần tương tác...",
     loadingAiWorking: "CÁC TÁC NHÂN AI ĐANG LÀM VIỆC...",
-    loadingVoicePrep: "Đang chuẩn bị giọng đọc: {voice}...",
     creatingBadge: "Đang tạo...",
     classroomCancelCreation: "Hủy tạo bài",
   },
@@ -154,7 +147,6 @@ interface DraftInfo {
  */
 export default function ClassroomClient({
   sessionId,
-  initialVoice,
 }: {
   sessionId: string | null;
   initialVoice?: string | null;
@@ -170,14 +162,10 @@ export default function ClassroomClient({
     }
     router.push("/studio");
   }, [progress.lessonId, reset, router, sessionId]);
-  const [voice, setVoice] = useState(
-    initialVoice ||
-      (typeof window !== "undefined"
-        ? localStorage.getItem("edusgpt.classroom-voice.v1") ?? ""
-        : ""),
-  );
-  const [speaking, setSpeaking] = useState<LiveScene | null>(null);
+  const [activeScene, setActiveScene] = useState<LiveScene | null>(null);
   const [draft, setDraft] = useState<DraftInfo | null>(null);
+  const [draftChecked, setDraftChecked] = useState(false);
+  const [courseChecked, setCourseChecked] = useState(false);
   /**
    * The saved course, when the live run is gone.
    *
@@ -190,44 +178,9 @@ export default function ClassroomClient({
   const [jump, setJump] = useState<{ index: number; seq: number } | null>(null);
 
   useEffect(() => {
-    if (initialVoice) {
-      setVoice(initialVoice);
-      try {
-        localStorage.setItem("edusgpt.classroom-voice.v1", initialVoice);
-      } catch {
-        /* default voice */
-      }
-      return;
-    }
-    try {
-      const stored = localStorage.getItem("edusgpt.classroom-voice.v1");
-      if (stored) setVoice(stored);
-    } catch {
-      /* default voice */
-    }
-  }, [initialVoice]);
-
-  useEffect(() => {
-    if (progress.voice) {
-      setVoice(progress.voice);
-      try {
-        localStorage.setItem("edusgpt.classroom-voice.v1", progress.voice);
-      } catch {
-        /* default voice */
-      }
-    }
-  }, [progress.voice]);
-
-  useEffect(() => {
-    if (progress.lesson?.voice) {
-      setVoice(progress.lesson.voice);
-      try {
-        localStorage.setItem("edusgpt.classroom-voice.v1", progress.lesson.voice);
-      } catch {
-        /* default voice */
-      }
-    }
-  }, [progress.lesson]);
+    setDraftChecked(false);
+    setCourseChecked(false);
+  }, [sessionId]);
 
   const mine =
     !!sessionId && (progress.lessonId ?? null) === sessionId;
@@ -247,6 +200,7 @@ export default function ClassroomClient({
   useEffect(() => {
     if (!needDraft || !sessionId) {
       if (!needDraft) setDraft(null);
+      setDraftChecked(true);
       return;
     }
     let cancelled = false;
@@ -258,14 +212,6 @@ export default function ClassroomClient({
         const found =
           (payload.drafts ?? []).find((d) => d.id === sessionId) ?? null;
         if (found?.scenes?.length) hadScenesRef.current = true;
-        if (found?.voice) {
-          setVoice(found.voice);
-          try {
-            localStorage.setItem("edusgpt.classroom-voice.v1", found.voice);
-          } catch {
-            /* default voice */
-          }
-        }
         // The draft is deleted the instant the run finishes, but the deck it
         // fed is already on screen: keep it there and go ask the library for
         // the saved course (once) instead of blanking back to the hero.
@@ -276,6 +222,8 @@ export default function ClassroomClient({
         }
       } catch {
         /* the card keeps its last state */
+      } finally {
+        if (!cancelled) setDraftChecked(true);
       }
     };
     void load();
@@ -290,7 +238,10 @@ export default function ClassroomClient({
   // library once for the saved course so the room can offer the player
   // instead of a waiting card that nothing will ever update.
   useEffect(() => {
-    if (!sessionId || mine || progress.lesson || progress.error || finished) return;
+    if (!sessionId || mine || progress.lesson || progress.error || finished) {
+      setCourseChecked(true);
+      return;
+    }
     let cancelled = false;
     void (async () => {
       try {
@@ -312,6 +263,8 @@ export default function ClassroomClient({
         if (payload.lesson) setFinished(payload.lesson);
       } catch {
         /* the waiting card keeps its last state */
+      } finally {
+        if (!cancelled) setCourseChecked(true);
       }
     })();
     return () => {
@@ -320,82 +273,52 @@ export default function ClassroomClient({
   }, [sessionId, mine, progress.lesson, progress.error, finished, courseCheck]);
 
   const handleSceneChange = useCallback((scene: LiveScene | null) => {
-    setSpeaking(scene);
+    setActiveScene((prev) =>
+      prev?.index === scene?.index && prev?.title === scene?.title ? prev : scene,
+    );
   }, []);
 
-  /** "Play this one now" from the slide list — the player owns the audio. */
-  const playScene = useCallback((index: number) => {
+  /** "Show this one now" from the slide list — silent preview only. */
+  const selectScene = useCallback((index: number) => {
     setJump((prev) => ({ index, seq: (prev?.seq ?? 0) + 1 }));
   }, []);
 
   // At `done` the finished lesson replaces the live list: the closing quiz
   // and summary are appended after the last scene event, so they only exist
-  // in the lesson — the room plays them out of the same array. With no live
+  // in the lesson — the room previews them out of the same array. With no live
   // run at all, the same array comes out of the polled draft file instead.
-  const scenes = mine
-    ? progress.done && progress.lesson
-      ? progress.lesson.scenes.map((scene, index) => liveSceneFrom(scene, index))
-      : progress.liveScenes
-    : finished?.scenes?.length
-      ? finished.scenes.map((scene, index) => liveSceneFrom(scene, index))
-      : draft?.scenes?.length
-        ? draft.scenes.map((scene, index) => liveSceneFrom(scene, index))
-        : [];
+  const scenes = useMemo(() => {
+    if (mine) {
+      return progress.done && progress.lesson
+        ? progress.lesson.scenes.map((scene, index) => liveSceneFrom(scene, index))
+        : progress.liveScenes;
+    }
+    if (finished?.scenes?.length) {
+      return finished.scenes.map((scene, index) => liveSceneFrom(scene, index));
+    }
+    if (draft?.scenes?.length) {
+      return draft.scenes.map((scene, index) => liveSceneFrom(scene, index));
+    }
+    return [];
+  }, [mine, progress.done, progress.lesson, progress.liveScenes, finished, draft]);
 
   const activeError = (mine ? progress.error : progress.error || draft?.error) ?? null;
   const lessonLanguage =
     (mine ? progress.lesson?.language ?? progress.language : finished?.language ?? draft?.language) ?? undefined;
 
   // The draft path has no progress channel of its own: its counters feed the
-  // bar so the room reads "2/13" instead of a flat zero while slides play.
+  // bar so the room reads "2/13" instead of a flat zero while slides build.
   const draftPercent =
     draft && draft.total > 0 ? Math.round((draft.done / draft.total) * 100) : 0;
 
-  const isFinished = Boolean(finished || (progress.done && progress.lesson));
-  const [firstSceneReady, setFirstSceneReady] = useState(isFinished);
-
-  useEffect(() => {
-    if (isFinished) setFirstSceneReady(true);
-  }, [isFinished]);
-
-  useEffect(() => {
-    if (firstSceneReady || isFinished) return;
-    const scene0 = scenes.find((s) => s.index === 0);
-    if (!scene0?.narration?.trim()) return;
-
-    let cancelled = false;
-    const effectiveVoice =
-      voice ||
-      (typeof window !== "undefined"
-        ? localStorage.getItem("edusgpt.classroom-voice.v1") ?? ""
-        : "") ||
-      DEFAULT_VOICE;
-
-    // Pre-fetch audio for slide 0 with the chosen voice so it plays immediately with no lag or wrong voice
-    fetch("/api/tts", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        text: scene0.narration.trim().slice(0, 4000),
-        voice: pickVoice(effectiveVoice, scene0.narration),
-      }),
-    })
-      .then(() => {
-        if (!cancelled) setFirstSceneReady(true);
-      })
-      .catch(() => {
-        if (!cancelled) setFirstSceneReady(true);
-      });
-
-    const timer = setTimeout(() => {
-      if (!cancelled) setFirstSceneReady(true);
-    }, 6000);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [scenes, voice, firstSceneReady, isFinished]);
+  const completedLesson = (mine && progress.done ? progress.lesson : null) ?? finished;
+  const isFinished = Boolean(completedLesson);
+  const isGenerating =
+    !isFinished &&
+    !activeError &&
+    (mine
+      ? running
+      : Boolean(draft && !draftGoneRef.current) || !draftChecked || !courseChecked);
 
   if (!sessionId) {
     return (
@@ -454,57 +377,8 @@ export default function ClassroomClient({
     );
   }
 
-  const showLoading = !firstSceneReady && !activeError;
-
-  if (showLoading) {
-    const rawMsg = mine ? progress.message : (draft?.message ?? progress.message);
-    const scene0 = scenes.find((s) => s.index === 0);
-    const voiceName = voice.includes(":")
-      ? voice.split(":").slice(1).join(" ")
-      : voice.includes("NamMinh")
-        ? "Nam Minh"
-        : voice.includes("HoaiMy")
-          ? "Hoài My"
-          : voice.replace(/^(vi-VN-|en-US-)/, "").replace(/Neural.*$/, "");
-
-    const statusMsg = scene0
-      ? t.loadingVoicePrep.replace("{voice}", voiceName || "AI")
-      : rawMsg || t.loadingTitle;
-
-    return (
-      <div className="flex min-h-screen flex-col bg-ink-950 text-mist-50">
-        <header className="flex items-center justify-between border-b border-ink-700/60 px-4 py-3 sm:px-6 lg:px-8">
-          <Link
-            href="/"
-            className="flex shrink-0 items-center gap-1.5 text-sm text-mist-400 hover:text-mist-50 transition-colors"
-          >
-            <ArrowLeft className="h-4 w-4" /> {t.classroomBackHome}
-          </Link>
-          {mine && running ? (
-            <button
-              type="button"
-              onClick={cancel}
-              className="flex shrink-0 items-center gap-1.5 rounded-lg border border-ember-500/40 bg-ember-500/10 px-3 py-1.5 text-xs font-semibold text-ember-300 hover:bg-ember-500/20 hover:text-ember-200 transition-colors cursor-pointer"
-            >
-              <CircleX className="h-3.5 w-3.5 text-ember-400" />
-              {t.classroomCancelCreation}
-            </button>
-          ) : null}
-        </header>
-        <main className="flex flex-1 items-center justify-center p-4">
-          <GenerationLoadingHero
-            title={t.loadingTitle}
-            subtitle={t.loadingSubtitle}
-            statusMessage={statusMsg}
-            percent={mine ? progress.percent : draftPercent}
-            voice={voice}
-            t={t}
-            onCancel={mine && running ? cancel : undefined}
-          />
-        </main>
-      </div>
-    );
-  }
+  const rawMsg = mine ? progress.message : (draft?.message ?? progress.message);
+  const loadingStatusMsg = rawMsg || t.loadingTitle;
 
   return (
     <div className="min-h-screen text-mist-50">
@@ -516,14 +390,14 @@ export default function ClassroomClient({
           <ArrowLeft className="h-4 w-4" /> {t.classroomBackHome}
         </Link>
         <span aria-hidden="true" className="h-4 w-px shrink-0 bg-ink-600" />
-        {/* What is playing, read from the left of the room beside the list. */}
+        {/* What is currently shown, read from the left of the room beside the list. */}
         <p className="min-w-0 flex-1 truncate text-left text-sm font-semibold">
-          {speaking ? (
+          {activeScene ? (
             <>
               <span className="mr-2 font-mono text-[11px] font-normal uppercase tracking-widest text-brand-400">
-                {t.classroomScene} {String(speaking.index + 1).padStart(2, "0")}
+                {t.classroomScene} {String(activeScene.index + 1).padStart(2, "0")}
               </span>
-              {speaking.title}
+              {activeScene.title}
             </>
           ) : (
             <span className="font-normal text-mist-400">
@@ -543,7 +417,7 @@ export default function ClassroomClient({
         ) : null}
       </header>
 
-      <div className="flex w-full flex-col gap-4 px-4 py-4 sm:px-6 lg:flex-row lg:px-8">
+      <div className="relative flex min-h-[calc(100vh-8rem)] w-full flex-col gap-4 px-4 py-4 sm:px-6 lg:flex-row lg:px-8">
         {/* Left rail: OpenMAIC-style Scene Sidebar */}
         <aside className="w-full shrink-0 space-y-2 lg:w-72 xl:w-80">
           <div className="flex items-center justify-between px-1 mb-1">
@@ -556,88 +430,111 @@ export default function ClassroomClient({
           </div>
 
           <div className="max-h-[75vh] space-y-2.5 overflow-y-auto pr-1">
-            {(progress.steps.length > 0
-              ? progress.steps
-              : scenes.map((s, idx) => ({ id: `s-${idx}`, title: s.title, state: "done" as const }))
-            ).map((step, i) => {
-              const scene = scenes.find((s) => s.index === i) ?? null;
-              const isActive = speaking?.index === i;
-
-              if (scene) {
-                // Completed scene: bright, thumbnail, clicks immediately to view!
-                return (
+            {progress.steps.length === 0 && scenes.length === 0 && isGenerating
+              ? [0, 1, 2].map((i) => (
                   <div
-                    key={`scene-${scene.index}`}
-                    onClick={() => playScene(scene.index)}
-                    className={`group relative flex cursor-pointer flex-col gap-1.5 rounded-xl border p-2 transition-all duration-200 ${
-                      isActive
-                        ? "border-brand-500/80 bg-brand-500/15 ring-1 ring-brand-400/50 shadow-[0_0_15px_rgba(56,189,248,0.2)]"
-                        : "border-ink-700/80 bg-ink-900/60 hover:border-ink-600 hover:bg-ink-800/80"
-                    }`}
+                    key={`skeleton-${i}`}
+                    className="flex flex-col gap-1.5 rounded-xl border border-ink-800/80 bg-ink-950/40 p-2 opacity-60"
                   >
                     <div className="flex items-center justify-between px-1">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span
-                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-black ${
-                            isActive ? "bg-brand-500 text-white shadow-sm" : "bg-ink-800 text-mist-400"
-                          }`}
-                        >
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-ink-800/60 font-mono text-[10px] text-mist-500">
                           {i + 1}
                         </span>
-                        <span
-                          className={`truncate text-xs font-bold transition-colors ${
-                            isActive ? "text-brand-300" : "text-mist-200 group-hover:text-mist-50"
-                          }`}
-                        >
-                          {scene.title}
+                        <span className="h-2.5 w-28 animate-pulse rounded bg-ink-800" />
+                      </div>
+                      <span className="shrink-0 rounded border border-gold-500/30 bg-gold-500/10 px-1.5 py-0.5 text-[10px] font-medium text-gold-300">
+                        {t.creatingBadge}
+                      </span>
+                    </div>
+                    <div className="relative flex aspect-video w-full flex-col items-center justify-center gap-2 overflow-hidden rounded-lg border border-ink-800/60 bg-ink-900/60">
+                      <div className="h-2 w-3/5 animate-pulse rounded bg-ink-800" />
+                      <div className="h-1.5 w-2/5 animate-pulse rounded bg-ink-800/80" />
+                    </div>
+                  </div>
+                ))
+              : (progress.steps.length > 0
+                  ? progress.steps
+                  : scenes.map((s, idx) => ({ id: `s-${idx}`, title: s.title, state: "done" as const }))
+                ).map((step, i) => {
+                  const scene = scenes.find((s) => s.index === i) ?? null;
+                  const isActive = activeScene?.index === i;
+
+                  if (scene) {
+                    // Completed scene: bright, thumbnail, clicks immediately to view silently
+                    return (
+                      <div
+                        key={`scene-${scene.index}`}
+                        onClick={() => selectScene(scene.index)}
+                        className={`group relative flex cursor-pointer flex-col gap-1.5 rounded-xl border p-2 transition-all duration-200 ${
+                          isActive
+                            ? "border-brand-500/80 bg-brand-500/15 ring-1 ring-brand-400/50 shadow-[0_0_15px_rgba(56,189,248,0.2)]"
+                            : "border-ink-700/80 bg-ink-900/60 hover:border-ink-600 hover:bg-ink-800/80"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between px-1">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span
+                              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-black ${
+                                isActive ? "bg-brand-500 text-white shadow-sm" : "bg-ink-800 text-mist-400"
+                              }`}
+                            >
+                              {i + 1}
+                            </span>
+                            <span
+                              className={`truncate text-xs font-bold transition-colors ${
+                                isActive ? "text-brand-300" : "text-mist-200 group-hover:text-mist-50"
+                              }`}
+                            >
+                              {scene.title}
+                            </span>
+                          </div>
+                          {isActive ? (
+                            <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-ember-500" />
+                          ) : (
+                            <CircleCheck className="h-3.5 w-3.5 shrink-0 text-brand-400" />
+                          )}
+                        </div>
+
+                        {/* 16:9 Thumbnail preview: actual slide miniature */}
+                        <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-ink-800 bg-ink-950">
+                          <SlideMiniature lessonId={sessionId ?? ""} scene={scene} language={lessonLanguage} />
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  // Pending scene: dimmed, gentle pulse shimmer, "Đang tạo..."
+                  return (
+                    <div
+                      key={`pending-${i}`}
+                      className="group relative flex flex-col gap-1.5 rounded-xl border border-ink-800/80 bg-ink-950/40 p-2 opacity-60 transition-opacity"
+                    >
+                      <div className="flex items-center justify-between px-1">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-ink-800/50 font-mono text-[10px] text-mist-500">
+                            {i + 1}
+                          </span>
+                          <span className="truncate text-xs font-medium text-mist-400">
+                            {step.title}
+                          </span>
+                        </div>
+                        <span className="shrink-0 rounded border border-gold-500/30 bg-gold-500/10 px-1.5 py-0.5 text-[10px] font-medium text-gold-300">
+                          {t.creatingBadge}
                         </span>
                       </div>
-                      {isActive ? (
-                        <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-ember-500" />
-                      ) : (
-                        <CircleCheck className="h-3.5 w-3.5 shrink-0 text-brand-400" />
-                      )}
-                    </div>
 
-                    {/* 16:9 Thumbnail preview: actual slide miniature */}
-                    <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-ink-800 bg-ink-950">
-                      <SlideMiniature lessonId={sessionId ?? ""} scene={scene} language={lessonLanguage} />
+                      {/* Skeleton Thumbnail with gentle pulse & shimmer */}
+                      <div className="relative flex aspect-video w-full flex-col items-center justify-center gap-2 overflow-hidden rounded-lg border border-ink-800/60 bg-ink-900/60">
+                        <div className="h-2 w-3/5 animate-pulse rounded bg-ink-800" />
+                        <div className="h-1.5 w-2/5 animate-pulse rounded bg-ink-800/80" />
+                        <span className="animate-pulse text-[10px] font-medium text-mist-500">
+                          {t.creatingBadge}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                );
-              }
-
-              // Pending scene: dimmed, gentle pulse shimmer, "Đang tạo..."
-              return (
-                <div
-                  key={`pending-${i}`}
-                  className="group relative flex flex-col gap-1.5 rounded-xl border border-ink-800/80 bg-ink-950/40 p-2 opacity-60 transition-opacity"
-                >
-                  <div className="flex items-center justify-between px-1">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-ink-800/50 font-mono text-[10px] text-mist-500">
-                        {i + 1}
-                      </span>
-                      <span className="truncate text-xs font-medium text-mist-400">
-                        {step.title}
-                      </span>
-                    </div>
-                    <span className="shrink-0 rounded border border-gold-500/30 bg-gold-500/10 px-1.5 py-0.5 text-[10px] font-medium text-gold-300">
-                      {t.creatingBadge}
-                    </span>
-                  </div>
-
-                  {/* Skeleton Thumbnail with gentle pulse & shimmer */}
-                  <div className="relative flex aspect-video w-full flex-col items-center justify-center gap-2 overflow-hidden rounded-lg border border-ink-800/60 bg-ink-900/60">
-                    <div className="h-2 w-3/5 animate-pulse rounded bg-ink-800" />
-                    <div className="h-1.5 w-2/5 animate-pulse rounded bg-ink-800/80" />
-                    <span className="animate-pulse text-[10px] font-medium text-mist-500">
-                      {t.creatingBadge}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
+                  );
+                })}
 
             {/* Extra appendix scenes (closing quiz, summary) if any */}
             {scenes
@@ -645,9 +542,9 @@ export default function ClassroomClient({
               .map((scene) => (
                 <div
                   key={`appendix-${scene.index}`}
-                  onClick={() => playScene(scene.index)}
+                  onClick={() => selectScene(scene.index)}
                   className={`group relative flex cursor-pointer flex-col gap-1.5 rounded-xl border p-2 transition-all duration-200 ${
-                    speaking?.index === scene.index
+                    activeScene?.index === scene.index
                       ? "border-brand-500/80 bg-brand-500/15 ring-1 ring-brand-400/50 shadow-[0_0_15px_rgba(56,189,248,0.2)]"
                       : "border-ink-700/80 bg-ink-900/60 hover:border-ink-600 hover:bg-ink-800/80"
                   }`}
@@ -661,21 +558,21 @@ export default function ClassroomClient({
                         {scene.title}
                       </span>
                     </div>
-                    {speaking?.index === scene.index ? (
+                    {activeScene?.index === scene.index ? (
                       <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-ember-500" />
                     ) : (
                       <CircleCheck className="h-3.5 w-3.5 text-brand-400" />
                     )}
                   </div>
                   <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-ink-800 bg-ink-950">
-                    <SlideMiniature lessonId={sessionId ?? ""} scene={scene} />
+                    <SlideMiniature lessonId={sessionId ?? ""} scene={scene} language={lessonLanguage} />
                   </div>
                 </div>
               ))}
           </div>
         </aside>
 
-        {/* Center: the premiere player with floating subtitle */}
+        {/* Center: silent live slide preview */}
         <main className="min-w-0 flex-1">
           {activeError && scenes.length > 0 ? (
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ember-500/50 bg-ember-500/10 px-4 py-2.5">
@@ -688,14 +585,14 @@ export default function ClassroomClient({
               </Link>
             </div>
           ) : null}
-          {progress.done && progress.lesson && scenes.length > 0 ? (
+          {completedLesson && scenes.length > 0 ? (
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-600/50 bg-brand-900/30 px-4 py-2.5">
               <p className="flex items-center gap-2 text-xs text-mist-200">
                 <CircleCheck className="h-4 w-4 shrink-0 text-brand-300" />
                 {t.classroomDeckDone}
               </p>
               <Link
-                href={`/lesson?c=${encodeURIComponent(progress.lesson.id)}`}
+                href={`/lesson?c=${encodeURIComponent(completedLesson.id)}`}
                 className="btn-primary px-3 py-1.5 text-xs"
               >
                 <Play className="h-3.5 w-3.5" /> {t.classroomOpenPlayer}
@@ -705,17 +602,29 @@ export default function ClassroomClient({
           {scenes.length > 0 ? (
             <PremierePlayer
               scenes={scenes}
-              voice={voice}
               language={lessonLanguage}
               running={mine ? running : !draftGoneRef.current && !draft?.error}
-              autostart={mine ? running : !!draft && !draftGoneRef.current}
-              done={progress.done}
+              done={isFinished}
               progress={mine ? progress.percent : draftPercent}
               lessonId={sessionId ?? ""}
               jumpTo={jump}
               showIndex={false}
               onSceneChange={handleSceneChange}
             />
+          ) : isGenerating ? (
+            <div className="mt-4 overflow-hidden rounded-xl border border-ink-700/70 bg-ink-950/60">
+              <div className="flex items-center gap-2 border-b border-ink-700/70 px-4 py-2.5">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-ember-500" />
+                <span className="h-3 w-32 animate-pulse rounded bg-ink-800" />
+              </div>
+              <div className="p-4">
+                <div className="flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-xl border border-ink-800/70 bg-ink-900/50 p-8">
+                  <div className="h-4 w-2/5 animate-pulse rounded bg-ink-800" />
+                  <div className="h-3 w-3/5 animate-pulse rounded bg-ink-800/80" />
+                  <div className="h-3 w-1/2 animate-pulse rounded bg-ink-800/60" />
+                </div>
+              </div>
+            </div>
           ) : (
             <div className="mx-auto w-full max-w-lg rounded-2xl border border-ink-700 bg-ink-950 p-8 text-center">
               <p className="text-sm text-mist-300">
@@ -727,6 +636,27 @@ export default function ClassroomClient({
             </div>
           )}
         </main>
+
+        {/* Generation progress popup kept visible while blurring the live lesson behind */}
+        {isGenerating ? (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.loadingTitle}
+            className="absolute inset-0 z-40 flex items-start justify-center bg-ink-950/35 px-4 pt-6 pb-10 backdrop-blur-sm sm:pt-10"
+          >
+            <div className="sticky top-20 w-full max-w-md">
+              <GenerationLoadingHero
+                title={t.loadingTitle}
+                subtitle={t.loadingSubtitle}
+                statusMessage={loadingStatusMsg}
+                percent={mine ? progress.percent : draftPercent}
+                t={t}
+                onCancel={mine && running ? cancel : undefined}
+              />
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -812,16 +742,14 @@ function SlideMiniature({
 }
 
 /**
- * The loading room (matching Sample Image 2):
- * Displays while the outline and first slide + voice are being created.
- * Once slide 0 and its audio are ready, seamlessly hands over to the presentation.
+ * Generation progress popup overlaid above the blurred classroom
+ * while scenes are being created.
  */
 function GenerationLoadingHero({
   title,
   subtitle,
   statusMessage,
   percent,
-  voice,
   t,
   onCancel,
 }: {
@@ -829,21 +757,13 @@ function GenerationLoadingHero({
   subtitle: string;
   statusMessage: string;
   percent: number;
-  voice: string;
   t: Record<string, string>;
   onCancel?: () => void;
 }) {
   const clamped = Math.max(5, Math.min(100, Math.round(percent)));
-  const voiceName = voice.includes(":")
-    ? voice.split(":").slice(1).join(" ")
-    : voice.includes("NamMinh")
-      ? "Nam Minh"
-      : voice.includes("HoaiMy")
-        ? "Hoài My"
-        : voice.replace(/^(vi-VN-|en-US-)/, "").replace(/Neural.*$/, "");
 
   return (
-    <div className="relative flex min-h-[75vh] w-full flex-col items-center justify-center px-4 py-8">
+    <div className="relative flex w-full flex-col items-center justify-center">
       {/* Background ambient radial glow */}
       <div
         aria-hidden="true"
@@ -852,8 +772,8 @@ function GenerationLoadingHero({
         <div className="h-[480px] w-[480px] rounded-full bg-[radial-gradient(circle,rgba(56,189,248,0.12)_0%,rgba(14,165,233,0.05)_40%,transparent_70%)] blur-2xl" />
       </div>
 
-      {/* Center Glass Card (Matching Sample Image 2) */}
-      <div className="relative z-10 w-full max-w-md rounded-3xl border border-ink-700/80 bg-ink-900/90 p-8 shadow-2xl backdrop-blur-xl">
+      {/* Center Glass Card */}
+      <div className="relative z-10 w-full rounded-3xl border border-ink-700/80 bg-ink-900/90 p-8 shadow-2xl backdrop-blur-xl">
         {/* Top 3 dots/pills indicator */}
         <div className="mb-6 flex items-center justify-center gap-1.5">
           <span className="h-1.5 w-1.5 rounded-full bg-mist-500/60" />
@@ -891,13 +811,6 @@ function GenerationLoadingHero({
             <span className="truncate">{statusMessage}</span>
           </div>
         </div>
-
-        {/* Voice indication chip if set */}
-        {voiceName ? (
-          <p className="mt-3 text-center font-mono text-[11px] text-brand-300/80">
-            🎙️ {t.loadingVoicePrep.replace("{voice}", voiceName)}
-          </p>
-        ) : null}
 
         {onCancel ? (
           <button

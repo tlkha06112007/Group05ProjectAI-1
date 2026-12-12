@@ -40,7 +40,62 @@ export function TutorialTour() {
   const [targetRect, setTargetRect] = useState<ElementRect | null>(null);
   const [windowSize, setWindowSize] = useState({ width: 1200, height: 800 });
   const [elementFound, setElementFound] = useState(false);
-  const retryTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const scrolledStepKeyRef = useRef<string | null>(null);
+
+  // Lock page scrolling completely while the tutorial tour is active so the
+  // spotlight box stays firmly anchored to the highlighted target.
+  useEffect(() => {
+    if (!isTourActive) {
+      scrolledStepKeyRef.current = null;
+      return;
+    }
+
+    let active = true;
+    const html = document.documentElement;
+    const body = document.body;
+    const scrollbarWidth = Math.max(0, window.innerWidth - html.clientWidth);
+
+    const applyLock = () => {
+      if (!active) return;
+      html.style.overflow = "hidden";
+      body.style.overflow = "hidden";
+      if (scrollbarWidth > 0) {
+        body.style.paddingRight = `${scrollbarWidth}px`;
+      }
+    };
+
+    applyLock();
+    // Re-apply on the next animation frame in case closing the nav drawer
+    // resets body.style.overflow on the same tick as startTour().
+    const raf = requestAnimationFrame(applyLock);
+
+    const blockScroll = (e: Event) => {
+      const card = cardRef.current;
+      if (
+        card &&
+        e.target instanceof Node &&
+        card.contains(e.target) &&
+        card.scrollHeight > card.clientHeight
+      ) {
+        return;
+      }
+      e.preventDefault();
+    };
+
+    window.addEventListener("wheel", blockScroll, { passive: false });
+    window.addEventListener("touchmove", blockScroll, { passive: false });
+
+    return () => {
+      active = false;
+      cancelAnimationFrame(raf);
+      window.removeEventListener("wheel", blockScroll);
+      window.removeEventListener("touchmove", blockScroll);
+      html.style.overflow = "";
+      body.style.overflow = "";
+      body.style.paddingRight = "";
+    };
+  }, [isTourActive]);
 
   // Track window resize
   useEffect(() => {
@@ -55,7 +110,7 @@ export function TutorialTour() {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  // Keyboard navigation: Escape to exit, ArrowRight to next, ArrowLeft to prev
+  // Keyboard navigation & block scroll keys while tour is active
   useEffect(() => {
     if (!isTourActive) return;
 
@@ -69,6 +124,16 @@ export function TutorialTour() {
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
         prevStep();
+      } else if (
+        e.key === "ArrowUp" ||
+        e.key === "ArrowDown" ||
+        e.key === "PageUp" ||
+        e.key === "PageDown" ||
+        e.key === "Home" ||
+        e.key === "End" ||
+        e.key === " "
+      ) {
+        e.preventDefault();
       }
     }
 
@@ -86,9 +151,38 @@ export function TutorialTour() {
 
     const el = document.querySelector(currentStep.targetSelector);
     if (el) {
-      const rect = el.getBoundingClientRect();
+      let rect = el.getBoundingClientRect();
       // If element is hidden or has 0 dimensions, retry
       if (rect.width > 0 && rect.height > 0) {
+        const stepKey = `${currentStep.id}@${pathname}`;
+        const isOffscreen =
+          rect.top < 80 ||
+          rect.bottom > window.innerHeight - 80 ||
+          rect.left < 20 ||
+          rect.right > window.innerWidth - 20;
+
+        // Programmatically align target into view once per step, then re-lock scroll
+        if (scrolledStepKeyRef.current !== stepKey && isOffscreen) {
+          scrolledStepKeyRef.current = stepKey;
+          const html = document.documentElement;
+          const body = document.body;
+          html.style.overflow = "";
+          body.style.overflow = "";
+
+          if (rect.height > window.innerHeight - 160) {
+            const targetY = Math.max(0, window.scrollY + rect.top - 88);
+            window.scrollTo({ top: targetY, behavior: "instant" });
+          } else {
+            el.scrollIntoView({ behavior: "instant", block: "center" });
+          }
+
+          html.style.overflow = "hidden";
+          body.style.overflow = "hidden";
+          rect = el.getBoundingClientRect();
+        } else if (scrolledStepKeyRef.current !== stepKey) {
+          scrolledStepKeyRef.current = stepKey;
+        }
+
         setTargetRect({
           top: rect.top,
           left: rect.left,
@@ -96,17 +190,6 @@ export function TutorialTour() {
           height: rect.height,
         });
         setElementFound(true);
-
-        // Scroll into view if outside viewport with safe margin
-        const isOffscreen =
-          rect.top < 80 ||
-          rect.bottom > window.innerHeight - 80 ||
-          rect.left < 20 ||
-          rect.right > window.innerWidth - 20;
-
-        if (isOffscreen) {
-          el.scrollIntoView({ behavior: "smooth", block: "center" });
-        }
         return;
       }
     }
@@ -114,9 +197,9 @@ export function TutorialTour() {
     // Element not found yet, set null and keep retrying
     setTargetRect(null);
     setElementFound(false);
-  }, [isTourActive, currentStep.targetSelector]);
+  }, [isTourActive, currentStep.id, currentStep.targetSelector, pathname]);
 
-  // Retry locating when step, route, or active status changes
+  // Retry locating when step, route, window size, or active status changes
   useEffect(() => {
     if (!isTourActive) {
       setTargetRect(null);
@@ -137,7 +220,7 @@ export function TutorialTour() {
     }, 150);
 
     return () => clearInterval(interval);
-  }, [isTourActive, currentStepIndex, pathname, locateTarget]);
+  }, [isTourActive, currentStepIndex, pathname, windowSize, locateTarget]);
 
   if (!isTourActive) return null;
 
@@ -256,6 +339,7 @@ export function TutorialTour() {
 
       {/* Interactive Tooltip Card */}
       <div
+        ref={cardRef}
         style={{
           top: cardTop,
           left: cardLeft,
