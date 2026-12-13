@@ -672,7 +672,6 @@ export default function ClassroomClient({
 
         <CancelCreationModal
           isOpen={cancelConfirmOpen && isGenerating}
-          percent={livePercent}
           onClose={() => setCancelConfirmOpen(false)}
           onConfirm={() => {
             setCancelConfirmOpen(false);

@@ -7,18 +7,14 @@ import { useCopy } from "@/i18n/provider";
 const COPY = {
   en: {
     title: "Cancel lesson creation",
-    bodyBefore: "The lesson is already",
-    afterPercent: "\u00A0",
-    bodyAfter: "complete. Are you sure you want to cancel?",
+    body: "Are you sure you want to cancel?",
     keepCreating: "Keep creating",
     confirmCancel: "Confirm cancel",
     closeLabel: "Close",
   },
   vi: {
     title: "Hủy tạo bài",
-    bodyBefore: "Bài làm đã tạo được",
-    afterPercent: "",
-    bodyAfter: ", bạn muốn hủy tạo chứ?",
+    body: "Bạn muốn hủy tạo chứ?",
     keepCreating: "Tiếp tục tạo",
     confirmCancel: "Xác nhận hủy",
     closeLabel: "Đóng",
@@ -27,13 +23,10 @@ const COPY = {
 
 export function CancelCreationModal({
   isOpen,
-  percent,
   onClose,
   onConfirm,
 }: {
   isOpen: boolean;
-  /** Live 0..100 generation percentage; updates in real time while modal is open. */
-  percent: number;
   onClose: () => void;
   onConfirm: () => void;
 }) {
@@ -52,8 +45,6 @@ export function CancelCreationModal({
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
-
-  const clamped = Math.max(0, Math.min(100, Math.round(percent)));
 
   return (
     <div
@@ -91,26 +82,14 @@ export function CancelCreationModal({
           </button>
         </div>
 
-        {/* Body with live percentage */}
-        <div className="space-y-4 px-5 py-5">
+        {/* Body */}
+        <div className="px-5 py-5">
           <p
             id="cancel-creation-desc"
             className="text-sm leading-relaxed text-mist-200"
           >
-            {t.bodyBefore}{" "}
-            <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
-              {clamped}%
-            </span>
-            {t.afterPercent}
-            {t.bodyAfter}
+            {t.body}
           </p>
-
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-ink-800">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-brand-400 to-sky-300 transition-[width] duration-300"
-              style={{ width: `${Math.max(2, clamped)}%` }}
-            />
-          </div>
         </div>
 
         {/* Bottom Actions */}

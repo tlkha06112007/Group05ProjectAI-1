@@ -1533,11 +1533,10 @@ export function StudioPanel() {
               onClick={() => {
                 if (!tourHighlightSubmit) void generate();
               }}
-              className={`inline-flex select-none items-center justify-center gap-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-ember-500 hover:from-amber-400 hover:to-orange-400 text-white font-bold px-7 py-3 text-base shadow-xl shadow-orange-500/25 active:scale-95 transition-all duration-150 ${
-                tourHighlightSubmit
-                  ? "opacity-100"
-                  : "disabled:cursor-not-allowed disabled:opacity-45"
-              }`}
+              className={`inline-flex select-none items-center justify-center gap-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-ember-500 hover:from-amber-400 hover:to-orange-400 text-white font-bold px-7 py-3 text-base shadow-xl shadow-orange-500/25 active:scale-95 transition-all duration-150 ${tourHighlightSubmit
+                ? "opacity-100"
+                : "disabled:cursor-not-allowed disabled:opacity-45"
+                }`}
               style={tourHighlightSubmit ? { opacity: 1 } : undefined}
               disabled={
                 !tourHighlightSubmit &&
@@ -1590,7 +1589,6 @@ export function StudioPanel() {
         ) : null}
         <CancelCreationModal
           isOpen={cancelConfirmOpen && busy}
-          percent={Math.max(5, Math.min(100, Math.round(stream.progress.percent)))}
           onClose={() => setCancelConfirmOpen(false)}
           onConfirm={() => {
             setCancelConfirmOpen(false);
