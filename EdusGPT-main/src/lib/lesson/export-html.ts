@@ -68,15 +68,15 @@ html[data-theme="light"] .icon-moon,html[data-theme="light"] .theme-txt-dark{dis
 .fit{position:relative;z-index:2;display:flex;flex-direction:column;gap:1.1cqw;flex-shrink:0;max-height:100%;min-height:0}
 .head-in{width:100%;max-width:86%}
 .kicker{display:inline-flex;align-items:center;gap:.6cqw;font-size:calc(1.05cqw * var(--slide-fit));font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--brand)}
-.title{margin:2.5% 0 0;font-size:calc(5.2cqw * var(--slide-fit));line-height:1.12;letter-spacing:-.03em;font-weight:800;color:var(--mist);text-wrap:balance}
-.sub{margin:2% 0 0;font-size:calc(1.7cqw * var(--slide-fit));color:var(--mist3);line-height:1.4}
+.title{margin:2.5% 0 0;font-size:calc(3.7cqw * var(--slide-fit));line-height:1.12;letter-spacing:-.025em;font-weight:800;color:var(--mist);text-wrap:balance}
+.sub{margin:2% 0 0;font-size:calc(1.85cqw * var(--slide-fit));color:var(--mist3);line-height:1.4}
 .rule{border:0;border-top:1px solid var(--line);width:22%;margin:3% 0 0}
 
 /* Hairlines, not filled cards: one alignment for the eye and none of the visual
    weight, which is what keeps a long list looking designed. */
 .body{display:grid;width:100%;max-width:86%;gap:0 6%;grid-template-columns:1fr;margin:0;padding:0;list-style:none}
 @container (min-width:620px){.body{grid-template-columns:1fr 1fr}}
-.body li{display:flex;align-items:baseline;gap:1.5cqw;font-size:calc(1.4cqw * var(--slide-fit));line-height:1.62;padding:.75cqw 0;border-top:1px solid var(--line);color:var(--mist3);min-width:0}
+.body li{display:flex;align-items:baseline;gap:1.5cqw;font-size:calc(1.75cqw * var(--slide-fit));line-height:1.62;padding:.9cqw 0;border-top:1px solid var(--line);color:var(--mist3);min-width:0}
 .body .bi{font-family:ui-monospace,monospace;font-size:.8em;font-weight:800;color:var(--brand);flex:0 0 auto}
 .body li>span:last-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;min-width:0;flex:1;overflow-wrap:anywhere;word-break:break-word}
 .inline-code{font-family:ui-monospace,monospace;font-size:.92em;padding:0 .3em;border-radius:.3em;background:color-mix(in srgb,var(--mist) 8%,transparent)}
