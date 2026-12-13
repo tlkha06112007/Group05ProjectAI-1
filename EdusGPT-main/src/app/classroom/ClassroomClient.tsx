@@ -18,6 +18,7 @@ import {
   type LiveScene,
 } from "@/components/studio/GenerationTimeline";
 import { PremierePlayer } from "@/components/studio/Premiere";
+import { CancelCreationModal } from "@/components/studio/CancelCreationModal";
 import { SlideSurface } from "@/components/player/SlideSurface";
 import type { Lesson } from "@/lib/lesson/types";
 import { SceneLoader3D } from "@/components/three/SceneLoader3D";
@@ -163,6 +164,7 @@ export default function ClassroomClient({
     router.push("/studio");
   }, [progress.lessonId, reset, router, sessionId]);
   const [activeScene, setActiveScene] = useState<LiveScene | null>(null);
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
   const [draft, setDraft] = useState<DraftInfo | null>(null);
   const [draftChecked, setDraftChecked] = useState(false);
   const [courseChecked, setCourseChecked] = useState(false);
@@ -319,6 +321,14 @@ export default function ClassroomClient({
     (mine
       ? running
       : Boolean(draft && !draftGoneRef.current) || !draftChecked || !courseChecked);
+  const livePercent = Math.max(
+    5,
+    Math.min(100, Math.round(mine ? progress.percent : draftPercent)),
+  );
+
+  useEffect(() => {
+    if (!isGenerating) setCancelConfirmOpen(false);
+  }, [isGenerating]);
 
   if (!sessionId) {
     return (
@@ -408,7 +418,7 @@ export default function ClassroomClient({
         {mine && running ? (
           <button
             type="button"
-            onClick={cancel}
+            onClick={() => setCancelConfirmOpen(true)}
             className="flex shrink-0 items-center gap-1.5 rounded-lg border border-ember-500/40 bg-ember-500/10 px-3 py-1.5 text-xs font-semibold text-ember-300 hover:bg-ember-500/20 hover:text-ember-200 transition-colors cursor-pointer"
           >
             <CircleX className="h-3.5 w-3.5 text-ember-400" />
@@ -650,13 +660,25 @@ export default function ClassroomClient({
                 title={t.loadingTitle}
                 subtitle={t.loadingSubtitle}
                 statusMessage={loadingStatusMsg}
-                percent={mine ? progress.percent : draftPercent}
+                percent={livePercent}
                 t={t}
-                onCancel={mine && running ? cancel : undefined}
+                onCancel={
+                  mine && running ? () => setCancelConfirmOpen(true) : undefined
+                }
               />
             </div>
           </div>
         ) : null}
+
+        <CancelCreationModal
+          isOpen={cancelConfirmOpen && isGenerating}
+          percent={livePercent}
+          onClose={() => setCancelConfirmOpen(false)}
+          onConfirm={() => {
+            setCancelConfirmOpen(false);
+            cancel();
+          }}
+        />
       </div>
     </div>
   );

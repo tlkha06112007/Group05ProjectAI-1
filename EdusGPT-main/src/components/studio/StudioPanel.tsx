@@ -75,6 +75,8 @@ import { LanguagePicker } from "./LanguagePicker";
 import { isLessonLanguage } from "@/lib/lesson/lesson-languages";
 import { voiceForLanguage, voiceMatchesLanguage, voicesForLanguage } from "@/lib/lesson/voices";
 import { PremierePlayer } from "./Premiere";
+import { CancelCreationModal } from "./CancelCreationModal";
+import { useTutorial } from "@/components/tutorial/TutorialContext";
 import { formatClock, slugify } from "@/lib/format";
 import { useCopy, useLang } from "@/i18n/provider";
 
@@ -524,9 +526,9 @@ function MotionPicker({
   const visible = expanded
     ? [...SLIDE_MOTIONS]
     : [
-        ...SLIDE_MOTIONS.slice(0, TOP_MOTIONS),
-        ...SLIDE_MOTIONS.slice(TOP_MOTIONS).filter((id) => id === value),
-      ];
+      ...SLIDE_MOTIONS.slice(0, TOP_MOTIONS),
+      ...SLIDE_MOTIONS.slice(TOP_MOTIONS).filter((id) => id === value),
+    ];
   const hidden = Math.max(0, SLIDE_MOTIONS.length - TOP_MOTIONS);
   return (
     <div>
@@ -539,11 +541,10 @@ function MotionPicker({
               type="button"
               onClick={() => onChange(id)}
               aria-pressed={selected}
-              className={`flex items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors ${
-                selected
-                  ? "border-brand-500 bg-brand-500/15 text-brand-100"
-                  : "border-ink-700/80 bg-ink-950/35 hover:border-brand-700 hover:text-mist-100"
-              }`}
+              className={`flex items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors ${selected
+                ? "border-brand-500 bg-brand-500/15 text-brand-100"
+                : "border-ink-700/80 bg-ink-950/35 hover:border-brand-700 hover:text-mist-100"
+                }`}
             >
               <span className="mq-stage h-7 w-7 shrink-0" aria-hidden="true">
                 <span className={`mq-dot mq-${id}`} />
@@ -573,6 +574,9 @@ function MotionPicker({
 export function StudioPanel() {
   const t = useCopy(COPY);
   const lang = useLang();
+  const { isTourActive, currentStep } = useTutorial();
+  const tourHighlightSubmit = isTourActive && currentStep.id === "studio-submit";
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
   const presets = useMemo(() => t.presetTopics.split(";"), [t.presetTopics]);
   const [status, setStatus] = useState<PublicAiStatus | null>(null);
   const [topic, setTopic] = useState("");
@@ -799,6 +803,9 @@ export function StudioPanel() {
   const [notice, setNotice] = useState<string | null>(null);
   const stream = useGenerationStream();
   const busy = stream.running;
+  useEffect(() => {
+    if (!busy) setCancelConfirmOpen(false);
+  }, [busy]);
   const router = useRouter();
   // The classroom session owns the run's screen from the first event on: as
   // soon as the server hands over the deck id, route there (SPA navigation —
@@ -928,7 +935,7 @@ export function StudioPanel() {
     setLesson(null);
     setNotice(t.noticeCancelled);
     if (runId) {
-      void fetch(`/api/courses?id=${encodeURIComponent(runId)}`, { method: "DELETE" }).catch(() => {});
+      void fetch(`/api/courses?id=${encodeURIComponent(runId)}`, { method: "DELETE" }).catch(() => { });
     }
   }, [stream, t]);
 
@@ -1009,13 +1016,13 @@ export function StudioPanel() {
         if (!response.ok || !payload.lesson) {
           throw new Error(
             payload.error ||
-              (kind === "quiz"
-                ? lang === "vi"
-                  ? "Không thể tạo bộ Quiz."
-                  : "Failed to generate Quiz."
-                : lang === "vi"
-                  ? "Không thể tạo bộ Flashcards."
-                  : "Failed to generate Flashcards."),
+            (kind === "quiz"
+              ? lang === "vi"
+                ? "Không thể tạo bộ Quiz."
+                : "Failed to generate Quiz."
+              : lang === "vi"
+                ? "Không thể tạo bộ Flashcards."
+                : "Failed to generate Flashcards."),
           );
         }
         setLesson(payload.lesson);
@@ -1102,10 +1109,10 @@ export function StudioPanel() {
         if (doc.vietnamese.suspect) {
           notes.push(
             `${doc.name}: ${t.extractOldFont}` +
-              (doc.vietnamese.examples.length
-                ? ` (${t.extractExamplePrefix} ${doc.vietnamese.examples.join(", ")})`
-                : "") +
-              `. ${t.extractRecheck}`,
+            (doc.vietnamese.examples.length
+              ? ` (${t.extractExamplePrefix} ${doc.vietnamese.examples.join(", ")})`
+              : "") +
+            `. ${t.extractRecheck}`,
           );
           if (doc.vietnamese.severe) severeNotes.push(doc.name);
         }
@@ -1171,8 +1178,8 @@ export function StudioPanel() {
               <CircleCheck className="h-3.5 w-3.5" />{" "}
               {status.providerKind === "cli"
                 ? // No key exists for a CLI provider, so a masked hint would render
-                  // as a dangling "· " at the end of the chip.
-                  `${status.providerLabel} · ${status.model}`
+                // as a dangling "· " at the end of the chip.
+                `${status.providerLabel} · ${status.model}`
                 : `${status.model} · ${status.keyHint}`}
             </span>
           ) : (
@@ -1324,9 +1331,8 @@ export function StudioPanel() {
           </div>
           {!isLessonLanguage(language) ? (
             <p
-              className={`text-xs ${
-                languageMissing ? "font-medium text-amber-600 dark:text-amber-300" : "text-mist-400"
-              }`}
+              className={`text-xs ${languageMissing ? "font-medium text-amber-600 dark:text-amber-300" : "text-mist-400"
+                }`}
             >
               {t.languageRequiredHint}
             </p>
@@ -1345,9 +1351,8 @@ export function StudioPanel() {
             setDragging(false);
             void uploadFiles(Array.from(event.dataTransfer.files));
           }}
-          className={`rounded-xl border-2 border-dashed p-3 transition-colors ${
-            dragging ? "border-brand-400 bg-brand-500/10" : "border-ink-700/80 bg-ink-950/40"
-          }`}
+          className={`rounded-xl border-2 border-dashed p-3 transition-colors ${dragging ? "border-brand-400 bg-brand-500/10" : "border-ink-700/80 bg-ink-950/40"
+            }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-mist-300">
@@ -1386,11 +1391,10 @@ export function StudioPanel() {
           />
           {extractError && (
             <p
-              className={`mt-2.5 rounded-lg border px-3 py-2 text-xs leading-relaxed ${
-                severeDocs.length
-                  ? "border-ember-500/50 bg-ember-500/10 text-mist-100"
-                  : "border-gold-500/40 bg-gold-500/[0.08] text-mist-100"
-              }`}
+              className={`mt-2.5 rounded-lg border px-3 py-2 text-xs leading-relaxed ${severeDocs.length
+                ? "border-ember-500/50 bg-ember-500/10 text-mist-100"
+                : "border-gold-500/40 bg-gold-500/[0.08] text-mist-100"
+                }`}
             >
               {extractError}
             </p>
@@ -1471,11 +1475,10 @@ export function StudioPanel() {
                             type="button"
                             onClick={() => setPattern(id)}
                             aria-pressed={active}
-                            className={`min-w-[4rem] flex-1 rounded-xl border p-1.5 transition-colors ${
-                              active
-                                ? "border-brand-500 bg-brand-500/15 text-brand-100"
-                                : "border-ink-700 hover:border-brand-700 hover:text-mist-100"
-                            }`}
+                            className={`min-w-[4rem] flex-1 rounded-xl border p-1.5 transition-colors ${active
+                              ? "border-brand-500 bg-brand-500/15 text-brand-100"
+                              : "border-ink-700 hover:border-brand-700 hover:text-mist-100"
+                              }`}
                           >
                             <span
                               aria-hidden="true"
@@ -1527,9 +1530,19 @@ export function StudioPanel() {
             <button
               type="button"
               data-tour="studio-submit"
-              onClick={() => void generate()}
-              className="inline-flex select-none items-center justify-center gap-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-ember-500 hover:from-amber-400 hover:to-orange-400 text-white font-bold px-7 py-3 text-base shadow-xl shadow-orange-500/25 active:scale-95 transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-45"
-              disabled={busy || !status?.configured || !topic.trim() || !isLessonLanguage(language)}
+              onClick={() => {
+                if (!tourHighlightSubmit) void generate();
+              }}
+              className={`inline-flex select-none items-center justify-center gap-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-ember-500 hover:from-amber-400 hover:to-orange-400 text-white font-bold px-7 py-3 text-base shadow-xl shadow-orange-500/25 active:scale-95 transition-all duration-150 ${
+                tourHighlightSubmit
+                  ? "opacity-100"
+                  : "disabled:cursor-not-allowed disabled:opacity-45"
+              }`}
+              style={tourHighlightSubmit ? { opacity: 1 } : undefined}
+              disabled={
+                !tourHighlightSubmit &&
+                (busy || !status?.configured || !topic.trim() || !isLessonLanguage(language))
+              }
             >
               {busy ? (
                 <LoaderCircle className="h-5 w-5 animate-spin" />
@@ -1541,7 +1554,7 @@ export function StudioPanel() {
             {busy ? (
               <button
                 type="button"
-                onClick={cancel}
+                onClick={() => setCancelConfirmOpen(true)}
                 className="inline-flex select-none items-center justify-center gap-2 rounded-xl border border-ember-500/40 bg-ember-500/10 hover:bg-ember-500/20 text-ember-300 hover:text-ember-200 font-semibold px-5 py-3 text-sm transition-all duration-150 active:scale-95 cursor-pointer shadow-sm"
               >
                 <CircleX className="h-4 w-4 text-ember-400" />
@@ -1570,8 +1583,20 @@ export function StudioPanel() {
         </div>
 
         {busy || stream.progress.steps.length > 0 || streamError ? (
-          <GenerationTimeline progress={stream.progress} onCancel={cancel} />
+          <GenerationTimeline
+            progress={stream.progress}
+            onCancel={() => setCancelConfirmOpen(true)}
+          />
         ) : null}
+        <CancelCreationModal
+          isOpen={cancelConfirmOpen && busy}
+          percent={Math.max(5, Math.min(100, Math.round(stream.progress.percent)))}
+          onClose={() => setCancelConfirmOpen(false)}
+          onConfirm={() => {
+            setCancelConfirmOpen(false);
+            cancel();
+          }}
+        />
         {busy ? (
           <p className="mt-3 text-xs text-mist-400">
             {t.draftBefore}{" "}
@@ -2098,17 +2123,15 @@ function VoiceChooser({
                             onChange(option.id);
                             setOpen(false);
                           }}
-                          className={`group flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-xs transition-colors ${
-                            isSelected
-                              ? "bg-brand-500/15 font-medium text-mist-50"
-                              : "text-mist-300 hover:bg-ink-800/80 hover:text-mist-100"
-                          }`}
+                          className={`group flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-xs transition-colors ${isSelected
+                            ? "bg-brand-500/15 font-medium text-mist-50"
+                            : "text-mist-300 hover:bg-ink-800/80 hover:text-mist-100"
+                            }`}
                         >
                           <div className="flex min-w-0 flex-1 items-center gap-2">
                             <Check
-                              className={`h-3.5 w-3.5 shrink-0 ${
-                                isSelected ? "text-brand-400" : "text-transparent"
-                              }`}
+                              className={`h-3.5 w-3.5 shrink-0 ${isSelected ? "text-brand-400" : "text-transparent"
+                                }`}
                             />
                             <span className="truncate">{option.label}</span>
                           </div>
@@ -2121,11 +2144,10 @@ function VoiceChooser({
                             }}
                             title={`${t.voicePreview} ${option.label}`}
                             aria-label={`${t.voicePreview} ${option.label}`}
-                            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors ${
-                              isOptionPlaying
-                                ? "bg-brand-500/30 text-brand-300"
-                                : "text-mist-400 hover:bg-ink-700 hover:text-mist-100"
-                            }`}
+                            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors ${isOptionPlaying
+                              ? "bg-brand-500/30 text-brand-300"
+                              : "text-mist-400 hover:bg-ink-700 hover:text-mist-100"
+                              }`}
                           >
                             {isOptionPlaying ? (
                               <Pause className="h-3 w-3 animate-pulse text-amber-400" />
@@ -2184,18 +2206,16 @@ function SwitchPill({ checked }: { checked: boolean }) {
   return (
     <span
       aria-hidden="true"
-      className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 rounded-full transition-colors duration-200 ease-out peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-400 ${
-        checked
-          ? "bg-brand-500 ring-1 ring-ink-500"
-          : "bg-ink-800 ring-1 ring-ink-600"
-      }`}
+      className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 rounded-full transition-colors duration-200 ease-out peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-400 ${checked
+        ? "bg-brand-500 ring-1 ring-ink-500"
+        : "bg-ink-800 ring-1 ring-ink-600"
+        }`}
     >
       <span
-        className={`absolute top-[3px] left-[3px] h-3.5 w-3.5 rounded-full transition-all duration-200 ease-out ${
-          checked
-            ? "translate-x-4 bg-white shadow-sm"
-            : "translate-x-0 bg-mist-300"
-        }`}
+        className={`absolute top-[3px] left-[3px] h-3.5 w-3.5 rounded-full transition-all duration-200 ease-out ${checked
+          ? "translate-x-4 bg-white shadow-sm"
+          : "translate-x-0 bg-mist-300"
+          }`}
       />
     </span>
   );
@@ -2296,11 +2316,10 @@ function PointerModeToggle({
                 aria-label={`${t.pointerColor} ${t[option.label]}`}
                 aria-pressed={active}
                 style={{ backgroundColor: option.hex }}
-                className={`h-5 w-5 rounded-full border-2 transition-transform ${
-                  active
-                    ? "scale-110 border-mist-50"
-                    : "border-transparent hover:scale-105"
-                }`}
+                className={`h-5 w-5 rounded-full border-2 transition-transform ${active
+                  ? "scale-110 border-mist-50"
+                  : "border-transparent hover:scale-105"
+                  }`}
               />
             );
           })}
@@ -2358,11 +2377,10 @@ function LengthPicker({
               type="button"
               onClick={() => onChange(preset.id)}
               aria-pressed={active}
-              className={`rounded-xl border px-3.5 py-3 text-left transition-all ${
-                active
-                  ? "border-brand-500 bg-brand-500/18 shadow-sm ring-1 ring-brand-500/40"
-                  : "border-ink-700/80 bg-ink-950/35 hover:border-ink-500 hover:bg-ink-800/60"
-              }`}
+              className={`rounded-xl border px-3.5 py-3 text-left transition-all ${active
+                ? "border-brand-500 bg-brand-500/18 shadow-sm ring-1 ring-brand-500/40"
+                : "border-ink-700/80 bg-ink-950/35 hover:border-ink-500 hover:bg-ink-800/60"
+                }`}
             >
               <span className="flex flex-wrap items-baseline gap-2">
                 <span className={`text-sm sm:text-base font-bold ${active ? "text-brand-100" : "text-mist-100"}`}>
@@ -2504,11 +2522,10 @@ function StylePicker({
               type="button"
               onClick={() => onChange(style)}
               aria-pressed={selected}
-              className={`flex flex-col rounded-xl border p-2.5 text-left transition-all ${
-                selected
-                  ? "border-brand-500 bg-brand-500/18 shadow-sm ring-1 ring-brand-500/40"
-                  : "border-ink-700/80 bg-ink-950/35 hover:border-ink-500 hover:bg-ink-800/60"
-              }`}
+              className={`flex flex-col rounded-xl border p-2.5 text-left transition-all ${selected
+                ? "border-brand-500 bg-brand-500/18 shadow-sm ring-1 ring-brand-500/40"
+                : "border-ink-700/80 bg-ink-950/35 hover:border-ink-500 hover:bg-ink-800/60"
+                }`}
             >
               <StyleLayoutPreview styleId={style.id} palette={preset.palette} />
               <span className="mt-2 flex items-center justify-between gap-1.5">
@@ -2632,9 +2649,8 @@ function ThemePicker({
           </span>
         </span>
         <ChevronDown
-          className={`h-4 w-4 shrink-0 text-mist-400 transition-transform ${
-            open ? "rotate-180" : ""
-          }`}
+          className={`h-4 w-4 shrink-0 text-mist-400 transition-transform ${open ? "rotate-180" : ""
+            }`}
         />
       </button>
 
@@ -2661,9 +2677,8 @@ function ThemePicker({
                         }}
                         aria-pressed={selected}
                         title={preset.label}
-                        className={`overflow-hidden rounded-lg border text-left transition-transform hover:scale-[1.03] ${
-                          selected ? "ring-2 ring-brand-500" : ""
-                        }`}
+                        className={`overflow-hidden rounded-lg border text-left transition-transform hover:scale-[1.03] ${selected ? "ring-2 ring-brand-500" : ""
+                          }`}
                         style={{ borderColor: preset.palette.rule, background: preset.palette.bg }}
                       >
                         <span className="block space-y-[3px] px-2 py-2">
