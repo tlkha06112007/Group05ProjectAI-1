@@ -530,7 +530,9 @@ function chat(
   creds: ProviderCredentials,
   body: Record<string, unknown>,
   timeoutMs: number,
+  signal?: AbortSignal,
 ): Promise<Response> {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
   return fetch(endpoint(creds, "chat/completions"), {
     method: "POST",
     headers: {
@@ -543,7 +545,7 @@ function chat(
     },
     body: JSON.stringify(body),
     cache: "no-store",
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: signal ? AbortSignal.any([timeoutSignal, signal]) : timeoutSignal,
   });
 }
 
@@ -556,6 +558,7 @@ export interface ChatGenerateOptions {
   model?: string;
   timeoutMs?: number;
   totalTimeoutMs?: number;
+  signal?: AbortSignal;
   validate?: (data: unknown) => string | null;
 }
 
@@ -731,12 +734,18 @@ export async function generateChatJson<T>(
     );
 
   for (let attempt = 0; attempt < 6; attempt += 1) {
+    if (options.signal?.aborted) {
+      throw new DOMException("Generation cancelled", "AbortError");
+    }
     if (queueIndex >= queue.length || Date.now() > deadline) break;
     const model = queue[queueIndex];
 
     let response: Response;
     try {
       await respectThrottle();
+      if (options.signal?.aborted) {
+        throw new DOMException("Generation cancelled", "AbortError");
+      }
       // Sixteen scenes in a row spend a small budget twice over even when each
       // call fits on its own, so the run waits its turn in the minute.
       const known = await readTokenLimit(creds.provider, model);
@@ -747,6 +756,9 @@ export async function generateChatJson<T>(
           known,
           sharedPacer.estimateCall(input, fit.maxOutputTokens),
         );
+        if (options.signal?.aborted) {
+          throw new DOMException("Generation cancelled", "AbortError");
+        }
         if (waited > 2_000) {
           await debugLog(
             `TPM-WAIT ${vendorLabel(creds)} model=${model} ${Math.round(waited / 1000)}s`,
@@ -771,8 +783,12 @@ export async function generateChatJson<T>(
           (options.timeoutMs ?? CHAT_TIMEOUT_MS) * budgetScale,
           Math.max(10_000, deadline - Date.now()),
         ),
+        options.signal,
       );
     } catch (error) {
+      if (options.signal?.aborted) {
+        throw new DOMException("Generation cancelled", "AbortError");
+      }
       lastError = new AiError(
         error instanceof Error ? error.message : `Không gọi được ${vendorLabel(creds)}.`,
         502,

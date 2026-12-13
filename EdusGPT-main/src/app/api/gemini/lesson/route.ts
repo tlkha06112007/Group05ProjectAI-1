@@ -37,7 +37,19 @@ import {
   sliceForScene,
 } from "@/lib/lesson/reference-skim";
 import { clientKey, rateLimit, rejectRemote } from "@/lib/server/guard";
-import { saveCourse, saveDraft } from "@/lib/server/course-store";
+import { deleteDraft, saveCourse, saveDraft } from "@/lib/server/course-store";
+import {
+  isGenerationCancelled,
+  registerGenerationRun,
+  unregisterGenerationRun,
+} from "@/lib/server/generation-cancel";
+
+class CancelledRunError extends Error {
+  constructor() {
+    super("Lesson generation cancelled");
+    this.name = "CancelledRunError";
+  }
+}
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -1542,6 +1554,12 @@ export async function POST(request: NextRequest) {
       // lands; the `plannedTotal > 0` guard keeps an outline-stage failure
       // from writing a draft for a deck that has no shape yet.
       let lessonId = "";
+      let runAbort: AbortController | null = null;
+      const isCancelled = () =>
+        Boolean(runAbort?.signal.aborted) || (lessonId ? isGenerationCancelled(lessonId) : false);
+      const assertNotCancelled = () => {
+        if (isCancelled()) throw new CancelledRunError();
+      };
       let draftTitle = "";
       let draftSubject = "";
       let plannedTotal = 0;
@@ -1553,6 +1571,7 @@ export async function POST(request: NextRequest) {
         // already has a stable identity: the library draft card, every scene
         // event and the final lesson all share it.
         lessonId = newLessonId();
+        runAbort = registerGenerationRun(lessonId);
         send({
           type: "stage",
           stage: "outline",
@@ -1579,6 +1598,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
               ? Math.min(3072, 1024 + sceneCount * 36)
               : Math.min(8192, 1024 + sceneCount * 48),
             totalTimeoutMs: Math.min(480_000, 180_000 + sceneCount * 12_000),
+            signal: runAbort?.signal,
             validate: (data) => {
               const scenes = (data as Outline).scenes ?? [];
               if (scenes.length > 0 && scenes.every((scene) => !scene.goal?.trim())) {
@@ -1592,6 +1612,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         try {
           outlineResult = await runOutline(false);
         } catch (error) {
+          assertNotCancelled();
           const msg = error instanceof Error ? error.message : String(error);
           const tooBig =
             /too large|tokens per minute|\b[IT]PM\b|reduce your message size/i.test(msg);
@@ -1608,6 +1629,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
             throw error;
           }
         }
+        assertNotCancelled();
         const outline = outlineResult.data;
 
         const planned = (outline.scenes ?? []).slice(0, sceneCount);
@@ -1651,8 +1673,9 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         // Declared before writeDraft because its body reads this array.
         const scenes: Array<Record<string, unknown>> = [];
         const chosenVoice = pickVoice(body.voice, topic, language);
-        const writeDraft = (message: string, error?: string) =>
-          saveDraft({
+        const writeDraft = (message: string, error?: string) => {
+          if (isCancelled()) return Promise.resolve();
+          return saveDraft({
             id: lessonId,
             title: draftTitle,
             subject: draftSubject,
@@ -1667,6 +1690,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
           }).catch(() => {
             // A draft is a courtesy, not the lesson: never fail the run over it.
           });
+        };
         await writeDraft(`Dàn ý xong: ${planned.length} cảnh. Bắt đầu viết chi tiết…`);
 
         // ---------- stage 2: one call per scene, streamed as it lands ----------
@@ -1863,6 +1887,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
               // writing. Measured scene runs on the CLI provider: 17s, 30s, 41s —
               // and those were six-at-a-time batches competing for the machine.
               totalTimeoutMs: timeoutMs,
+              signal: runAbort?.signal,
             });
 
           // A thrown call gets a second, longer attempt before the fallback.
@@ -1876,6 +1901,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
           // `generateJson`, so this only covers the call that never came back.
           const detail = await writeOnce(SCENE_TIMEOUT_MS)
             .catch(() => {
+              assertNotCancelled();
               retried = true;
               send({
                 type: "stage",
@@ -1895,6 +1921,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
              * only reached by an error that says the request did not fit.
              */
             .catch(async (error: unknown) => {
+              assertNotCancelled();
               const message = error instanceof Error ? error.message : String(error);
               const tooBig =
                 /too large|tokens per minute|\bTPM\b|reduce your message size/i.test(message);
@@ -1933,6 +1960,9 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
               return result;
             })
             .catch((error: unknown) => {
+              if (error instanceof CancelledRunError || isCancelled()) {
+                throw new CancelledRunError();
+              }
               const reason = error instanceof Error ? error.message : String(error);
               fallbackReasons.push(reason);
             // One bad scene must not sink the lesson: keep the outline's shape
@@ -2022,6 +2052,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         };
 
         const reportScene = (index: number, result: Record<string, unknown>) => {
+          if (isCancelled()) return;
           if (result.kind === "quiz" && result.quiz && typeof result.quiz === "object") {
             const quizObj = result.quiz as {
               question?: string;
@@ -2069,6 +2100,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         // Scene 0 is written first and reported immediately so the student
         // lands straight into the first slide and its voice-over without waiting.
         if (planned.length > 0) {
+          assertNotCancelled();
           send({
             type: "stage",
             stage: "scene",
@@ -2076,6 +2108,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
             progress: 25,
           });
           const first = await writeScene(0);
+          assertNotCancelled();
           reportScene(0, first);
         }
 
@@ -2085,7 +2118,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         let nextSceneIndex = 1;
 
         const runWorker = async () => {
-          while (nextSceneIndex < planned.length) {
+          while (!isCancelled() && nextSceneIndex < planned.length) {
             const index = nextSceneIndex++;
             send({
               type: "stage",
@@ -2094,6 +2127,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
               progress: Math.round(25 + (draftDone / planned.length) * 70),
             });
             const result = await writeScene(index);
+            assertNotCancelled();
             reportScene(index, result);
           }
         };
@@ -2103,6 +2137,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
           () => runWorker(),
         );
         await Promise.all(workers);
+        assertNotCancelled();
 
         // ---------- enforce the shape, whatever the outline said ----------
         // The prompt asks for an opener, a quiz and a summary, and usually gets
@@ -2150,12 +2185,15 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
               temperature: 0.5,
               maxOutputTokens: Math.min(16_384, 2048 + questionTotal * 220),
               totalTimeoutMs: Math.min(300_000, 60_000 + questionTotal * 6_000),
+              signal: runAbort?.signal,
             });
+            assertNotCancelled();
             bankPlan = {
               questions: Array.isArray(bank.data.questions) ? bank.data.questions : [],
               branches: Array.isArray(bank.data.branches) ? bank.data.branches : [],
             };
           } catch (firstBankErr) {
+            assertNotCancelled();
             console.warn(
               `[quiz-bank] Stage 3 failed (${firstBankErr instanceof Error ? firstBankErr.message : String(firstBankErr)}). Trying compact fallback…`,
             );
@@ -2181,7 +2219,9 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
                   temperature: 0.5,
                   maxOutputTokens: Math.min(8_192, 1800 + fallbackTotal * 220),
                   totalTimeoutMs: 90_000,
+                  signal: runAbort?.signal,
                 });
+                assertNotCancelled();
                 actualFinalTarget = fallbackFinal;
                 actualCheckpointSize = fallbackCheckpointSize;
                 bankPlan = {
@@ -2415,6 +2455,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         // a finished lesson, credited to the model that actually wrote it. The
         // setup screen marks exactly these ids, so the mark cannot go stale or
         // survive an F5 — it is read back from disk.
+        assertNotCancelled();
         await recordModelTrust({
           provider: creds.provider,
           model: generatedModel,
@@ -2430,6 +2471,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
           ),
         });
 
+        assertNotCancelled();
         // The deck files itself before the classroom is told "done": a viewer
         // that reloaded mid-run never files its own copy, so the lesson has
         // to land server-side. The client save stays idempotent (same id,
@@ -2446,6 +2488,12 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
           elapsedMs: Date.now() - outlineStart,
         });
       } catch (error) {
+        if (error instanceof CancelledRunError || isCancelled()) {
+          if (lessonId) {
+            await deleteDraft(lessonId).catch(() => null);
+          }
+          return;
+        }
         const detail =
           error instanceof AiError || error instanceof Error
             ? error.message
@@ -2461,7 +2509,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         // Leave the failure on the draft card instead of silently withdrawing
         // it: the library shows what went wrong, and the card can be deleted.
         // Skipped when the outline never landed — a shapeless run has no card.
-        if (plannedTotal > 0) {
+        if (plannedTotal > 0 && !isCancelled()) {
           await saveDraft({
             id: lessonId,
             title: draftTitle || String(topic).slice(0, 200),
@@ -2480,6 +2528,9 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
           quota,
         });
       } finally {
+        if (lessonId) {
+          unregisterGenerationRun(lessonId);
+        }
         // Closing an already-closed pipe throws; the stream is gone either
         // way, so swallowing this one keeps the tail quiet.
         try {

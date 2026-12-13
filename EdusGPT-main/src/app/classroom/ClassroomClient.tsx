@@ -159,7 +159,10 @@ export default function ClassroomClient({
     const runId = sessionId || progress.lessonId;
     reset();
     if (runId) {
-      void fetch(`/api/courses?id=${encodeURIComponent(runId)}`, { method: "DELETE" }).catch(() => {});
+      void fetch(`/api/courses?id=${encodeURIComponent(runId)}&mode=permanent`, {
+        method: "DELETE",
+        keepalive: true,
+      }).catch(() => {});
     }
     router.push("/studio");
   }, [progress.lessonId, reset, router, sessionId]);
@@ -379,7 +382,7 @@ export default function ClassroomClient({
         <div className="mx-auto max-w-xl rounded-2xl border border-ember-500/50 bg-ember-500/10 p-6 text-center">
           <TriangleAlert className="mx-auto h-8 w-8 text-ember-400" />
           <p className="mt-2 text-sm text-mist-100">{activeError}</p>
-          <Link href="/studio" className="btn-primary mt-4">
+          <Link href="/studio" onClick={reset} className="btn-primary mt-4">
             {t.classroomRetryStudio}
           </Link>
         </div>
@@ -415,7 +418,7 @@ export default function ClassroomClient({
             </span>
           )}
         </p>
-        {mine && running ? (
+        {isGenerating ? (
           <button
             type="button"
             onClick={() => setCancelConfirmOpen(true)}
@@ -590,7 +593,7 @@ export default function ClassroomClient({
                 <TriangleAlert className="h-4 w-4 shrink-0 text-ember-400" />
                 {activeError}
               </p>
-              <Link href="/studio" className="btn-primary px-3 py-1.5 text-xs">
+              <Link href="/studio" onClick={reset} className="btn-primary px-3 py-1.5 text-xs">
                 {t.classroomRetryStudio}
               </Link>
             </div>
@@ -640,7 +643,7 @@ export default function ClassroomClient({
               <p className="text-sm text-mist-300">
                 {t.classroomNoRunHint}
               </p>
-              <Link href="/studio" className="btn-primary mt-4">
+              <Link href="/studio" onClick={reset} className="btn-primary mt-4">
                 {t.classroomBackToStudio}
               </Link>
             </div>
@@ -662,9 +665,7 @@ export default function ClassroomClient({
                 statusMessage={loadingStatusMsg}
                 percent={livePercent}
                 t={t}
-                onCancel={
-                  mine && running ? () => setCancelConfirmOpen(true) : undefined
-                }
+                onCancel={() => setCancelConfirmOpen(true)}
               />
             </div>
           </div>

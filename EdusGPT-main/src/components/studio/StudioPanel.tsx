@@ -813,11 +813,12 @@ export function StudioPanel() {
   const navigatedRef = useRef<string | null>(null);
   const runLessonId = stream.progress.lessonId ?? null;
   const runDone = stream.progress.done;
+  const streamError = stream.progress.error;
   useEffect(() => {
-    // Only while the deck is still being written: after `done` the teacher
-    // may be back on the form, and pushing them away again would trap them
-    // in a navigation loop.
-    if (!runLessonId || runDone || navigatedRef.current === runLessonId) return;
+    // Only while an active run is still writing scenes with no error: after
+    // `done`, cancellation, or an error the teacher must stay on the form
+    // instead of being trapped in a redirect loop back to /classroom.
+    if (!busy || !runLessonId || runDone || streamError || navigatedRef.current === runLessonId) return;
     navigatedRef.current = runLessonId;
     try {
       localStorage.setItem("edusgpt.classroom-voice.v1", voice);
@@ -826,7 +827,7 @@ export function StudioPanel() {
     }
     const voiceParam = voice ? `&voice=${encodeURIComponent(voice)}` : "";
     router.push(`/classroom?id=${encodeURIComponent(runLessonId)}${voiceParam}`);
-  }, [runLessonId, runDone, router, voice]);
+  }, [busy, runLessonId, runDone, streamError, router, voice]);
   // The final lesson arrives on the stream's `done` event; mirror it into the
   // panel so the preview/save/open buttons light up.
   const finishedLesson = stream.progress.lesson;
@@ -864,7 +865,6 @@ export function StudioPanel() {
       }
     })();
   }, [finishedLesson, stream.progress.log, t]);
-  const streamError = stream.progress.error;
 
   useEffect(() => {
     void fetch("/api/health", { cache: "no-store" })
@@ -895,6 +895,7 @@ export function StudioPanel() {
     setError(null);
     setSavedId(null);
     savedFinishedIdRef.current = null;
+    navigatedRef.current = null;
 
     // Streamed: the outline shows up in seconds, then each scene lands in turn.
     // Subject and level are deliberately left out — the model reads them off the
@@ -930,12 +931,16 @@ export function StudioPanel() {
 
   const cancel = useCallback(() => {
     const runId = stream.progress.lessonId;
+    navigatedRef.current = null;
     stream.reset();
     setError(null);
     setLesson(null);
     setNotice(t.noticeCancelled);
     if (runId) {
-      void fetch(`/api/courses?id=${encodeURIComponent(runId)}`, { method: "DELETE" }).catch(() => { });
+      void fetch(`/api/courses?id=${encodeURIComponent(runId)}&mode=permanent`, {
+        method: "DELETE",
+        keepalive: true,
+      }).catch(() => { });
     }
   }, [stream, t]);
 

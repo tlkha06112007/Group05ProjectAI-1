@@ -52,6 +52,7 @@ export type GenerateOptions = {
   model?: string;
   timeoutMs?: number;
   totalTimeoutMs?: number;
+  signal?: AbortSignal;
   validate?: (data: unknown) => string | null;
 };
 
