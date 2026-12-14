@@ -554,44 +554,106 @@ export async function generateFolderQuizQuestions(
     return lessons.slice(start, end);
   };
 
-  const maxAttempts = batches.length + 1;
-  for (let attempt = 0; attempt < maxAttempts && collected.length < targetCount; attempt += 1) {
-    const remaining = targetCount - collected.length;
-    const isTopUp = attempt >= batches.length;
-    const batchTarget = isTopUp
-      ? Math.min(MAX_QUESTIONS_PER_BATCH, remaining)
-      : Math.min(batches[attempt], remaining);
+  const maxLessonCharsPerBatch = 4_200;
+  const BATCH_CONCURRENCY = 2;
 
-    const batchLessons = isTopUp ? lessons : sliceLessonsForBatch(attempt);
-    const summary = isTopUp ? fullSummary : summarizeFolderForStudy(batchLessons, 4_200);
-
+  const buildBatchPrompt = (
+    batchTarget: number,
+    batchLessons: Lesson[],
+    summary: string,
+    avoidSnapshot: string[],
+    partNote = "",
+  ) => {
     const system = `Bạn là giáo viên giàu kinh nghiệm đang biên soạn ĐỀ TRẮC NGHIỆM TỔNG HỢP cho thư mục "${folder.name}".
 # Quy tắc bắt buộc
-1. Tạo ĐÚNG ${batchTarget} câu hỏi bao quát ĐỀU ${batchLessons.length} bài học được cung cấp dưới đây, sắp xếp theo đúng thứ tự từ Bài 1 đến Bài ${batchLessons.length}.
+1. Tạo ĐÚNG ${batchTarget} câu hỏi bao quát ĐỀU ${batchLessons.length} bài học được cung cấp dưới đây, sắp xếp theo đúng thứ tự từ Bài 1 đến Bài ${batchLessons.length}.${partNote ? `\n   - ${partNote}` : ""}
 2. Mỗi câu hỏi có ĐÚNG 4 phương án trả lời, đúng MỘT phương án \`isCorrect: true\`; 3 phương án nhiễu hợp lý, phân bố đáp án đúng đều giữa A, B, C, D.
 3. Mỗi phương án có \`explanation\` thật ngắn gọn (1 câu súc tích) vì sao đúng/sai.
 4. ${languageInstruction(targetLanguage)}
 5. Công thức toán, lý, hóa viết bằng LaTeX bọc dấu $...$ (ví dụ "$f(x) = x^2$"); KHÔNG dùng \\displaystyle hoặc \\textstyle bên trong $...$, và luôn thoát dấu gạch chéo kép (\\\\int, \\\\sum, \\\\lim, \\\\Delta) trong JSON.`;
 
-    const prompt = `Hãy soạn ĐÚNG ${batchTarget} câu hỏi trắc nghiệm theo thứ tự bài học dựa trên nội dung sau:\n\n${summary}${buildAvoidBlock(avoidList)}${promptLanguageReminder(targetLanguage)}`;
+    const prompt = `Hãy soạn ĐÚNG ${batchTarget} câu hỏi trắc nghiệm theo thứ tự bài học dựa trên nội dung sau:\n\n${summary}${buildAvoidBlock(avoidSnapshot)}${promptLanguageReminder(targetLanguage)}`;
+    return { system, prompt };
+  };
+
+  // Run planned batches in parallel waves of 2 to ~halve generation latency
+  // while preserving lesson order and gentle free-tier pacing.
+  let firstError: unknown = null;
+  for (let start = 0; start < batches.length && collected.length < targetCount; start += BATCH_CONCURRENCY) {
+    if (signal?.aborted) break;
+    const waveIndices = Array.from(
+      { length: Math.min(BATCH_CONCURRENCY, batches.length - start) },
+      (_, offset) => start + offset,
+    );
+    const avoidSnapshot = [...avoidList];
+
+    const settled = await Promise.allSettled(
+      waveIndices.map((batchIdx) => {
+        const batchTarget = batches[batchIdx];
+        const batchLessons = sliceLessonsForBatch(batchIdx);
+        const summary = summarizeFolderForStudy(batchLessons, maxLessonCharsPerBatch);
+        const partNote =
+          batches.length > 1
+            ? `Đây là Phần ${batchIdx + 1}/${batches.length} — ưu tiên khai thác các ý và góc hỏi riêng biệt để không trùng lặp với phần khác.`
+            : "";
+        const { system, prompt } = buildBatchPrompt(
+          batchTarget,
+          batchLessons,
+          summary,
+          avoidSnapshot,
+          partNote,
+        );
+        return requestQuizBatch(
+          creds,
+          system,
+          prompt,
+          batchTarget,
+          targetLanguage,
+          modelOverride,
+          signal,
+        );
+      }),
+    );
+
+    if (signal?.aborted) {
+      const abortErr = settled.find((r) => r.status === "rejected")?.reason;
+      throw abortErr ?? new DOMException("Aborted", "AbortError");
+    }
+
+    for (const outcome of settled) {
+      if (outcome.status === "fulfilled") {
+        const beforeCount = collected.length;
+        appendUniqueQuestions(collected, seenKeys, outcome.value, targetCount);
+        for (let i = beforeCount; i < collected.length; i += 1) {
+          avoidList.push(collected[i].question);
+        }
+      } else if (!firstError) {
+        firstError = outcome.reason;
+      }
+    }
+
+    if (collected.length === 0 && firstError) {
+      throw firstError;
+    }
+  }
+
+  // Optional single top-up batch if deduplication/LLM shortfall left fewer questions than requested.
+  if (collected.length < targetCount && !signal?.aborted) {
+    const remaining = Math.min(MAX_QUESTIONS_PER_BATCH, targetCount - collected.length);
+    const { system, prompt } = buildBatchPrompt(remaining, lessons, fullSummary, avoidList);
     try {
-      const batch = await requestQuizBatch(
+      const topUp = await requestQuizBatch(
         creds,
         system,
         prompt,
-        batchTarget,
+        remaining,
         targetLanguage,
         modelOverride,
         signal,
       );
-      const beforeCount = collected.length;
-      appendUniqueQuestions(collected, seenKeys, batch, targetCount);
-      for (let i = beforeCount; i < collected.length; i += 1) {
-        avoidList.push(collected[i].question);
-      }
+      appendUniqueQuestions(collected, seenKeys, topUp, targetCount);
     } catch (err) {
-      if (collected.length > 0 && !signal?.aborted) break;
-      throw err;
+      if (collected.length === 0 || signal?.aborted) throw err;
     }
   }
 
