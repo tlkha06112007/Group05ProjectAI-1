@@ -16,6 +16,7 @@ import {
   Flame,
   FlaskConical,
   FolderOpen,
+  FolderPlus,
   Globe,
   HelpCircle,
   Landmark,
@@ -60,6 +61,8 @@ import { getStudentProfile } from "@/lib/student/profile";
 import { resolveSlideTheme } from "@/lib/lesson/themes";
 import { sceneKindLabel } from "@/lib/lesson/types";
 import { InlineText } from "@/components/player/InlineText";
+import { FolderSection, type FolderCourseSummary } from "./FolderSection";
+import type { LessonFolder } from "@/lib/lesson/folder-types";
 
 /**
  * The screen's own sentences, in both languages.
@@ -526,6 +529,28 @@ export function LibraryPanel() {
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
   const [studentProfile, setStudentProfile] = useState<ReturnType<typeof getStudentProfile>>(getStudentProfile());
+  const [folders, setFolders] = useState<LessonFolder[]>([]);
+  const [allFolderCourses, setAllFolderCourses] = useState<FolderCourseSummary[]>([]);
+  const [pickingFolderForCourse, setPickingFolderForCourse] = useState<FolderCourseSummary | null>(null);
+
+  const loadFoldersData = useCallback(async () => {
+    try {
+      const [foldersRes, coursesRes] = await Promise.all([
+        fetch("/api/folders", { cache: "no-store" }),
+        fetch("/api/courses?all=true", { cache: "no-store" }),
+      ]);
+      if (foldersRes.ok) {
+        const fData = (await foldersRes.json()) as { folders?: LessonFolder[] };
+        if (Array.isArray(fData.folders)) setFolders(fData.folders);
+      }
+      if (coursesRes.ok) {
+        const cData = (await coursesRes.json()) as { courses?: FolderCourseSummary[] };
+        if (Array.isArray(cData.courses)) setAllFolderCourses(cData.courses);
+      }
+    } catch {
+      /* ignore transient folder load errors */
+    }
+  }, []);
 
   useEffect(() => {
     setMounted(true);
@@ -615,6 +640,7 @@ export function LibraryPanel() {
         setTotalPages(payload.totalPages ?? 1);
         if (typeof payload.page === "number") setPage(payload.page);
         setDrafts(payload.drafts ?? []);
+        void loadFoldersData();
 
         if (loadedCourses.length > 0) {
           const discoveredTags = loadedCourses.flatMap((c) =>
@@ -644,6 +670,7 @@ export function LibraryPanel() {
 
   useEffect(() => {
     void load(1, "", []);
+    void loadFoldersData();
   }, []);
 
   const handleSearchChange = (value: string) => {
@@ -1115,6 +1142,15 @@ export function LibraryPanel() {
         </div>
       ) : null}
 
+      {/* Study Folders (up to 5 lessons each) */}
+      <FolderSection
+        folders={folders}
+        allCourses={allFolderCourses}
+        onFoldersChange={setFolders}
+        pickingFolderForCourse={pickingFolderForCourse}
+        onCloseCoursePicker={() => setPickingFolderForCourse(null)}
+      />
+
       {/* Search Bar & Clean Subject Filters */}
       <div data-tour="library-filter" className="space-y-3">
         <div className="relative w-full">
@@ -1297,6 +1333,11 @@ export function LibraryPanel() {
                 return (
                   <li
                     key={course.id}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData("text/edusgpt-course", course.id);
+                      e.dataTransfer.effectAllowed = "copy";
+                    }}
                     className="group relative flex flex-col overflow-hidden rounded-2xl border border-ink-800 bg-ink-900/70 transition-all duration-200 hover:border-ink-700 hover:bg-ink-900 hover:shadow-xl hover:-translate-y-0.5"
                   >
                     {/* Top Thumbnail Header (16:9 Coursera/YouTube aspect ratio) */}
@@ -1419,6 +1460,18 @@ export function LibraryPanel() {
                             {/* Floating Context Popover Menu */}
                             {isMenuOpen ? (
                               <div className="absolute right-0 bottom-full mb-1.5 z-30 w-48 rounded-xl border border-ink-700 bg-ink-950 p-1.5 shadow-2xl animate-fade-in">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPickingFolderForCourse(course);
+                                    setActiveMenuId(null);
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-mist-200 hover:bg-ink-800 hover:text-mist-50"
+                                >
+                                  <FolderPlus className="h-3.5 w-3.5 text-emerald-400" />
+                                  <span>{lang === "vi" ? "Thêm vào thư mục" : "Add to folder"}</span>
+                                </button>
+
                                 <button
                                   type="button"
                                   onClick={() => {

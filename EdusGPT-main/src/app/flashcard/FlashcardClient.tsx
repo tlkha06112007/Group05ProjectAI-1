@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -15,19 +15,35 @@ import {
   Layers,
   Plus,
   Trash2,
+  Languages,
+  AlertCircle,
 } from "lucide-react";
 import katex from "katex";
 import { cleanLatex } from "@/lib/lesson/inline";
-import type { Lesson, LessonScene } from "@/lib/lesson/types";
+import type { Lesson, LessonFlashcard, LessonScene } from "@/lib/lesson/types";
+import type { LessonFolder } from "@/lib/lesson/folder-types";
 import {
   hasSavedAiFlashcards,
   loadFlashcardProgress,
   saveFlashcardProgress,
 } from "@/lib/lesson/flashcard-progress";
 import { SAMPLE_LESSON } from "@/lib/lesson/sample-lesson";
-import { useCopy } from "@/i18n/provider";
+import { readStoredLang, useCopy, useLang } from "@/i18n/provider";
 import { InlineText } from "@/components/player/InlineText";
 import { FlashcardModal } from "@/components/player/FlashcardModal";
+import { GeneratingModal } from "@/components/player/GeneratingModal";
+
+const VI_ACCENT_REGEX =
+  /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+
+function detectFlashcardLanguage(cards: LessonFlashcard[]): "en" | "vi" | null {
+  if (cards.length === 0) return null;
+  const sample = cards
+    .slice(0, 6)
+    .map((c) => `${c.keyword} ${c.definition ?? ""} ${c.bullets.join(" ")}`)
+    .join(" ");
+  return VI_ACCENT_REGEX.test(sample) ? "vi" : "en";
+}
 
 interface FlashcardItem {
   id: string;
@@ -155,6 +171,10 @@ const COPY = {
     deleteDeckTitle: "Delete AI flashcards?",
     deleteDeckDesc: "Remove the AI-generated flashcards from this lesson? Slide-based fallback cards will still remain available.",
     cancelBtn: "Cancel",
+    langMismatchNotice: "These AI flashcards have not been translated into English yet. Translate once to switch anytime.",
+    translateCardsBtn: "Translate to English",
+    translatingCardsBtn: "Translating…",
+    createNewDeckBtn: "Create new set",
   },
   vi: {
     backToLesson: "Quay lại bài giảng",
@@ -202,16 +222,45 @@ const COPY = {
     deleteDeckTitle: "Xóa bộ Flashcards AI?",
     deleteDeckDesc: "Bạn có chắc chắn muốn xóa toàn bộ thẻ ghi nhớ do AI tạo của bài học này? (Hệ thống vẫn có thể hiển thị lại thẻ mặc định từ slide nếu bài có nội dung).",
     cancelBtn: "Hủy",
+    langMismatchNotice: "Bộ thẻ AI này chưa có bản dịch Tiếng Việt. Hãy dịch 1 lần để chuyển đổi qua lại tức thì.",
+    translateCardsBtn: "Dịch sang Tiếng Việt",
+    translatingCardsBtn: "Đang dịch…",
+    createNewDeckBtn: "Tạo bộ mới",
   },
 };
 
-interface FlashcardClientProps {
-  courseId: string | null;
+function buildFolderVirtualLesson(
+  folder: LessonFolder,
+  memberLessons: Lesson[],
+  lang: string,
+): Lesson {
+  return {
+    ...SAMPLE_LESSON,
+    id: folder.id,
+    title: folder.name,
+    subject: `${memberLessons.length} ${lang === "vi" ? "bài học" : "lessons"}`,
+    grade: undefined,
+    language: folder.language || lang,
+    source: "gemini",
+    scenes: memberLessons.flatMap((item) => item.scenes ?? []),
+    flashcards: folder.flashcards ?? [],
+    ...(folder.flashcardTranslations
+      ? { flashcardTranslations: folder.flashcardTranslations }
+      : {}),
+  };
 }
 
-export function FlashcardClient({ courseId }: FlashcardClientProps) {
+interface FlashcardClientProps {
+  courseId: string | null;
+  folderId?: string | null;
+}
+
+export function FlashcardClient({ courseId, folderId = null }: FlashcardClientProps) {
   const t = useCopy(COPY);
+  const lang = useLang();
   const [lesson, setLesson] = useState<Lesson | null>(null);
+  const [folder, setFolder] = useState<LessonFolder | null>(null);
+  const [folderLessons, setFolderLessons] = useState<Lesson[]>([]);
   const [loading, setLoading] = useState(true);
   const [shuffled, setShuffled] = useState(false);
   const [practiceOpen, setPracticeOpen] = useState(false);
@@ -221,16 +270,53 @@ export function FlashcardClient({ courseId }: FlashcardClientProps) {
   const [filterMode, setFilterMode] = useState<"all" | "mastered" | "review">("all");
   const [cardCount, setCardCount] = useState<number>(12);
   const [generating, setGenerating] = useState(false);
+  const [translating, setTranslating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const handleCancelGeneration = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+  }, []);
   const [deleting, setDeleting] = useState(false);
   const [deleteDeckOpen, setDeleteDeckOpen] = useState(false);
 
-  // Load lesson
+  // Load lesson or folder
   useEffect(() => {
     let cancelled = false;
     const fetchCourse = async () => {
       setLoading(true);
       try {
+        if (folderId) {
+          const res = await fetch(`/api/folders?id=${encodeURIComponent(folderId)}`, {
+            cache: "no-store",
+          });
+          if (res.ok) {
+            const data = (await res.json()) as {
+              folder?: LessonFolder;
+              lessons?: Lesson[];
+            };
+            if (!cancelled && data.folder) {
+              const members = Array.isArray(data.lessons) ? data.lessons : [];
+              setFolder(data.folder);
+              setFolderLessons(members);
+              setLesson(buildFolderVirtualLesson(data.folder, members, lang));
+              setLoading(false);
+              return;
+            }
+          }
+          if (!cancelled) {
+            setFolder(null);
+            setFolderLessons([]);
+            setLesson(null);
+            setLoading(false);
+          }
+          return;
+        }
+
+        setFolder(null);
+        setFolderLessons([]);
+
         if (!courseId) {
           const listRes = await fetch("/api/courses?limit=1", { cache: "no-store" });
           if (listRes.ok) {
@@ -280,14 +366,36 @@ export function FlashcardClient({ courseId }: FlashcardClientProps) {
     return () => {
       cancelled = true;
     };
-  }, [courseId]);
+  }, [courseId, folderId]);
 
   const isAiDeck = hasSavedAiFlashcards(lesson);
+  const flashcardTranslations = folder?.flashcardTranslations ?? lesson?.flashcardTranslations;
+  const activeAiCards = useMemo(() => {
+    if (!lesson || !hasSavedAiFlashcards(lesson)) return [];
+    const cached = flashcardTranslations?.[lang];
+    return cached && cached.length > 0 ? cached : lesson.flashcards;
+  }, [flashcardTranslations, lang, lesson]);
+
+  const hasFlashcardLanguageMismatch = useMemo(() => {
+    if (!isAiDeck || activeAiCards.length === 0) return false;
+    if (flashcardTranslations?.[lang]?.length) return false;
+    const detected = detectFlashcardLanguage(activeAiCards);
+    return Boolean(detected && detected !== lang);
+  }, [activeAiCards, flashcardTranslations, isAiDeck, lang]);
+
+  const practiceLesson = useMemo(() => {
+    if (!lesson) return null;
+    if (!isAiDeck) return lesson;
+    return {
+      ...lesson,
+      flashcards: activeAiCards,
+    };
+  }, [activeAiCards, isAiDeck, lesson]);
 
   const rawCards = useMemo(() => {
     if (!lesson) return [];
     if (hasSavedAiFlashcards(lesson)) {
-      return lesson.flashcards.map((fc) => ({
+      return activeAiCards.map((fc) => ({
         id: fc.id,
         category: fc.category,
         keyword: fc.keyword,
@@ -299,7 +407,7 @@ export function FlashcardClient({ courseId }: FlashcardClientProps) {
     }
     if (!lesson.scenes) return [];
     return buildLessonFlashcards(lesson.scenes, t);
-  }, [lesson, t]);
+  }, [activeAiCards, lesson, t]);
 
   useEffect(() => {
     if (!lesson?.id) return;
@@ -344,35 +452,120 @@ export function FlashcardClient({ courseId }: FlashcardClientProps) {
 
   const handleGenerateFlashcards = useCallback(async () => {
     if (!lesson?.id || generating) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
     setGenerating(true);
     setGenError(null);
     try {
-      const response = await fetch("/api/courses/flashcards", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          courseId: lesson.id,
-          cardCount,
-        }),
-      });
+      const response = folder?.id
+        ? await fetch("/api/folders/flashcards", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              folderId: folder.id,
+              cardCount,
+              language: readStoredLang() ?? lang,
+            }),
+          })
+        : await fetch("/api/courses/flashcards", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              courseId: lesson.id,
+              cardCount,
+              language: readStoredLang() ?? lang,
+            }),
+          });
       const payload = (await response.json()) as {
         error?: string;
         lesson?: Lesson;
+        folder?: LessonFolder;
+        lessons?: Lesson[];
       };
-      if (!response.ok || !payload.lesson) {
+      if (!response.ok || (!payload.lesson && !payload.folder)) {
         throw new Error(payload.error || "Không thể tạo bộ Flashcards mới.");
       }
-      setLesson(payload.lesson);
-      setMasteredIds(new Set());
-      setReviewIds(new Set());
-      saveFlashcardProgress(payload.lesson.id, new Set(), new Set());
+      let nextLesson = payload.lesson ?? null;
+      if (payload.folder) {
+        const members = Array.isArray(payload.lessons) ? payload.lessons : folderLessons;
+        setFolder(payload.folder);
+        setFolderLessons(members);
+        nextLesson = buildFolderVirtualLesson(payload.folder, members, lang);
+      }
+      if (nextLesson) {
+        setLesson(nextLesson);
+        setMasteredIds(new Set());
+        setReviewIds(new Set());
+        saveFlashcardProgress(nextLesson.id, new Set(), new Set());
+      }
       setFilterMode("all");
     } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
       setGenError(err instanceof Error ? err.message : String(err));
     } finally {
+      if (abortRef.current === controller) abortRef.current = null;
       setGenerating(false);
     }
-  }, [cardCount, generating, lesson?.id]);
+  }, [cardCount, folder?.id, folderLessons, generating, lang, lesson?.id]);
+
+  const handleTranslateFlashcards = useCallback(async () => {
+    if (!lesson?.id || generating || translating || !isAiDeck) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setTranslating(true);
+    setGenError(null);
+    const targetLanguage = readStoredLang() ?? lang;
+    try {
+      const response = folder?.id
+        ? await fetch("/api/folders/flashcards/translate", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              folderId: folder.id,
+              targetLanguage,
+            }),
+          })
+        : await fetch("/api/courses/flashcards/translate", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              courseId: lesson.id,
+              targetLanguage,
+            }),
+          });
+      const payload = (await response.json()) as {
+        error?: string;
+        lesson?: Lesson;
+        folder?: LessonFolder;
+        lessons?: Lesson[];
+      };
+      if (!response.ok || (!payload.lesson && !payload.folder)) {
+        throw new Error(payload.error || "Không thể dịch bộ Flashcards.");
+      }
+      if (payload.folder) {
+        const members = Array.isArray(payload.lessons) ? payload.lessons : folderLessons;
+        setFolder(payload.folder);
+        setFolderLessons(members);
+        setLesson(buildFolderVirtualLesson(payload.folder, members, targetLanguage));
+      } else if (payload.lesson) {
+        setLesson(payload.lesson);
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
+      setGenError(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (abortRef.current === controller) abortRef.current = null;
+      setTranslating(false);
+    }
+  }, [folder?.id, folderLessons, generating, isAiDeck, lang, lesson?.id, translating]);
 
   const handleDeleteFlashcards = useCallback(
     async (cardId?: string) => {
@@ -380,34 +573,44 @@ export function FlashcardClient({ courseId }: FlashcardClientProps) {
       setDeleting(true);
       setGenError(null);
       try {
-        const query = cardId
-          ? `courseId=${encodeURIComponent(lesson.id)}&cardId=${encodeURIComponent(cardId)}`
-          : `courseId=${encodeURIComponent(lesson.id)}`;
-        const response = await fetch(`/api/courses/flashcards?${query}`, {
-          method: "DELETE",
-        });
+        const url = folder?.id
+          ? cardId
+            ? `/api/folders/flashcards?folderId=${encodeURIComponent(folder.id)}&cardId=${encodeURIComponent(cardId)}`
+            : `/api/folders/flashcards?folderId=${encodeURIComponent(folder.id)}`
+          : cardId
+            ? `/api/courses/flashcards?courseId=${encodeURIComponent(lesson.id)}&cardId=${encodeURIComponent(cardId)}`
+            : `/api/courses/flashcards?courseId=${encodeURIComponent(lesson.id)}`;
+        const response = await fetch(url, { method: "DELETE" });
         const payload = (await response.json()) as {
           error?: string;
           lesson?: Lesson;
+          folder?: LessonFolder;
         };
-        if (!response.ok || !payload.lesson) {
+        if (!response.ok || (!payload.lesson && !payload.folder)) {
           throw new Error(payload.error || "Không thể xóa Flashcards.");
         }
-        setLesson(payload.lesson);
-        if (cardId) {
-          const nextMastered = new Set(masteredIds);
-          nextMastered.delete(cardId);
-          const nextReview = new Set(reviewIds);
-          nextReview.delete(cardId);
-          setMasteredIds(nextMastered);
-          setReviewIds(nextReview);
-          saveFlashcardProgress(payload.lesson.id, nextMastered, nextReview);
-        } else {
-          setMasteredIds(new Set());
-          setReviewIds(new Set());
-          saveFlashcardProgress(payload.lesson.id, new Set(), new Set());
-          setFilterMode("all");
-          setDeleteDeckOpen(false);
+        let nextLesson = payload.lesson ?? null;
+        if (payload.folder) {
+          setFolder(payload.folder);
+          nextLesson = buildFolderVirtualLesson(payload.folder, folderLessons, lang);
+        }
+        if (nextLesson) {
+          setLesson(nextLesson);
+          if (cardId) {
+            const nextMastered = new Set(masteredIds);
+            nextMastered.delete(cardId);
+            const nextReview = new Set(reviewIds);
+            nextReview.delete(cardId);
+            setMasteredIds(nextMastered);
+            setReviewIds(nextReview);
+            saveFlashcardProgress(nextLesson.id, nextMastered, nextReview);
+          } else {
+            setMasteredIds(new Set());
+            setReviewIds(new Set());
+            saveFlashcardProgress(nextLesson.id, new Set(), new Set());
+            setFilterMode("all");
+            setDeleteDeckOpen(false);
+          }
         }
       } catch (err) {
         setGenError(err instanceof Error ? err.message : String(err));
@@ -415,7 +618,7 @@ export function FlashcardClient({ courseId }: FlashcardClientProps) {
         setDeleting(false);
       }
     },
-    [deleting, lesson?.id, masteredIds, reviewIds],
+    [deleting, folder?.id, folderLessons, lang, lesson?.id, masteredIds, reviewIds],
   );
 
   const cards = useMemo(() => {
@@ -502,7 +705,7 @@ export function FlashcardClient({ courseId }: FlashcardClientProps) {
             </div>
           ) : null}
           <div className="mt-6 flex justify-center gap-3">
-            {lesson?.id ? (
+            {lesson?.id && !folder?.id ? (
               <Link href={`/lesson?c=${encodeURIComponent(lesson.id)}`} className="btn-ghost text-xs">
                 {t.backToLesson}
               </Link>
@@ -512,6 +715,12 @@ export function FlashcardClient({ courseId }: FlashcardClientProps) {
             </Link>
           </div>
         </div>
+        <GeneratingModal
+          open={generating}
+          kind="flashcards"
+          targetName={folder?.name || lesson?.title}
+          onCancel={handleCancelGeneration}
+        />
       </div>
     );
   }
@@ -522,7 +731,7 @@ export function FlashcardClient({ courseId }: FlashcardClientProps) {
       <header className="sticky top-0 z-30 border-b border-ink-800/80 bg-ink-950/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5 min-w-0">
-            {lesson?.id ? (
+            {lesson?.id && !folder?.id ? (
               <Link
                 href={`/lesson?c=${encodeURIComponent(lesson.id)}`}
                 className="flex items-center gap-1.5 rounded-lg border border-ink-700 bg-ink-900/60 px-3 py-1.5 text-xs font-semibold text-mist-300 transition-colors hover:border-brand-500/50 hover:bg-ink-800 hover:text-mist-50"
@@ -551,7 +760,16 @@ export function FlashcardClient({ courseId }: FlashcardClientProps) {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {lesson?.id ? (
+            {folder?.id ? (
+              <Link
+                href={`/quiz?f=${encodeURIComponent(folder.id)}`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-gold-500/40 bg-gold-500/10 px-3 py-1.5 text-xs font-semibold text-gold-300 transition-colors hover:border-gold-400 hover:bg-gold-500/20"
+                title={t.goToQuiz}
+              >
+                <HelpCircle className="h-3.5 w-3.5 text-gold-400" />
+                <span className="hidden sm:inline">{t.goToQuiz}</span>
+              </Link>
+            ) : lesson?.id ? (
               <Link
                 href={`/quiz?c=${encodeURIComponent(lesson.id)}`}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-gold-500/40 bg-gold-500/10 px-3 py-1.5 text-xs font-semibold text-gold-300 transition-colors hover:border-gold-400 hover:bg-gold-500/20"
@@ -599,7 +817,7 @@ export function FlashcardClient({ courseId }: FlashcardClientProps) {
                 onChange={(e) => setCardCount(Number(e.target.value))}
                 className="rounded-xl border border-ink-700 bg-ink-950/80 px-2.5 py-2.5 text-xs text-mist-200"
               >
-                {[8, 12, 18, 24].map((cnt) => (
+                {[8, 12, 15, 18, 20, 24, 25].map((cnt) => (
                   <option key={cnt} value={cnt}>
                     {t.cardCountUnit.replace("{n}", String(cnt))}
                   </option>
@@ -640,6 +858,35 @@ export function FlashcardClient({ courseId }: FlashcardClientProps) {
           </div>
 
           {genError ? <p className="text-xs text-rose-400">{genError}</p> : null}
+
+          {hasFlashcardLanguageMismatch ? (
+            <div className="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-gold-500/40 bg-gold-500/10 px-4 py-3 text-left text-xs text-mist-100">
+              <span className="flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0 text-gold-400" />
+                <span>{t.langMismatchNotice}</span>
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={generating || translating}
+                  onClick={() => void handleTranslateFlashcards()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-brand-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-brand-400 disabled:opacity-50"
+                >
+                  <Languages className="h-3.5 w-3.5" />
+                  <span>{translating ? t.translatingCardsBtn : t.translateCardsBtn}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={generating || translating}
+                  onClick={() => void handleGenerateFlashcards()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-ink-600 bg-ink-900/70 px-3 py-1.5 text-xs font-semibold text-mist-200 hover:border-ink-500 hover:bg-ink-800 disabled:opacity-50"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>{t.createNewDeckBtn}</span>
+                </button>
+              </div>
+            </div>
+          ) : null}
 
           {/* 2 Study Progress Counters: Đã học kỹ & Cần review lại */}
           <div className="mx-auto grid max-w-2xl grid-cols-2 gap-3 pt-2">
@@ -925,10 +1172,10 @@ export function FlashcardClient({ courseId }: FlashcardClientProps) {
       </main>
 
       {/* 2. Interactive Practice Modal (Luyện tập flashcards có lật mặt trước/sau) */}
-      {lesson ? (
+      {practiceLesson ? (
         <FlashcardModal
           open={practiceOpen}
-          lesson={lesson}
+          lesson={practiceLesson}
           onClose={() => setPracticeOpen(false)}
           onProgressChange={(nextMastered, nextReview) => {
             setMasteredIds(new Set(nextMastered));
@@ -983,6 +1230,13 @@ export function FlashcardClient({ courseId }: FlashcardClientProps) {
           </div>
         </div>
       ) : null}
+      <GeneratingModal
+        open={generating || translating}
+        kind="flashcards"
+        mode={translating ? "translate" : "generate"}
+        targetName={folder?.name || lesson?.title}
+        onCancel={handleCancelGeneration}
+      />
     </div>
   );
 }

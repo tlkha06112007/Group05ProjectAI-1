@@ -15,6 +15,7 @@ export async function POST(request: NextRequest) {
   let body: {
     courseId?: string;
     cardCount?: number;
+    language?: string;
     append?: boolean;
     model?: string;
   };
@@ -33,20 +34,32 @@ export async function POST(request: NextRequest) {
       ? Math.min(30, Math.max(4, Math.round(body.cardCount)))
       : Math.min(18, Math.max(6, Math.round((lesson.scenes?.length || 8) * 1.2)));
 
+  const targetLanguage =
+    body.language === "en" || body.language === "vi" ? body.language : lesson.language;
+
   try {
     const generated = await generatePostLessonFlashcards(
       creds,
       lesson,
       cardCount,
       body.model?.trim() || undefined,
+      targetLanguage,
+      request.signal,
     );
 
+    const langKey: "en" | "vi" = (targetLanguage || "").toLowerCase().startsWith("en")
+      ? "en"
+      : "vi";
     const existing = Array.isArray(lesson.flashcards) ? lesson.flashcards : [];
     const nextCards = body.append ? [...existing, ...generated] : generated;
+    const nextTranslations = body.append
+      ? { ...(lesson.flashcardTranslations ?? {}), [langKey]: nextCards }
+      : { [langKey]: nextCards };
 
     const updated = coerceLesson({
       ...lesson,
       flashcards: nextCards,
+      flashcardTranslations: nextTranslations,
     });
     if (!updated) {
       return NextResponse.json(
@@ -111,9 +124,20 @@ export async function DELETE(request: NextRequest) {
     ? (lesson.flashcards ?? []).filter((c) => c.id !== cardId)
     : undefined;
 
+  let nextTranslations: typeof lesson.flashcardTranslations | undefined;
+  if (cardId && lesson.flashcardTranslations) {
+    const filtered: NonNullable<typeof lesson.flashcardTranslations> = {};
+    for (const k of ["en", "vi"] as const) {
+      const list = lesson.flashcardTranslations[k]?.filter((c) => c.id !== cardId);
+      if (list && list.length > 0) filtered[k] = list;
+    }
+    if (Object.keys(filtered).length > 0) nextTranslations = filtered;
+  }
+
   const updated = coerceLesson({
     ...lesson,
     flashcards: nextFlashcards && nextFlashcards.length > 0 ? nextFlashcards : undefined,
+    flashcardTranslations: nextTranslations,
   });
   if (!updated) {
     return NextResponse.json(

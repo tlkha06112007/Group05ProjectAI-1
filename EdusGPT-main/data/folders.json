@@ -1,0 +1,1585 @@
+{
+  "folders": [
+    {
+      "id": "fld-mxn5cnb8-6e39b2",
+      "name": "m",
+      "color": "brand",
+      "language": "vi",
+      "courseIds": [
+        "lesson-mxn3nh08-pismah",
+        "lesson-mx1q0ih9-l8dvyp",
+        "lesson-mxiz78vi-bmxgk7",
+        "lesson-mx1ua447-i5f0cu",
+        "lesson-mx3er3ad-ib589x"
+      ],
+      "quizSets": [
+        {
+          "id": "fqset-mxn5cyvg-r2bz",
+          "title": "Bộ Quiz #1 (10 câu)",
+          "createdAt": "2026-12-14T10:45:52.396Z",
+          "questions": [
+            {
+              "question": "Trong định nghĩa tích phân xác định, gì là biểu thức giới hạn của tổng Riemann?",
+              "options": [
+                {
+                  "id": "opt-1",
+                  "text": "$displaystyle\\int_a^b f(x)\\,dx = \\lim_{n\\to\\infty}\\sum_{i=1}^{n} f(x_i^*)\\,\\Delta x$",
+                  "isCorrect": true,
+                  "explanation": "Đúng, đây là công thức giới hạn của tổng Riemann."
+                },
+                {
+                  "id": "opt-2",
+                  "text": "$displaystyle\\int_a^b f(x)\\,dx = \\sum_{i=1}^{n} f(x_i^*)\\,\\Delta x$",
+                  "isCorrect": false,
+                  "explanation": "Thiếu giới hạn khi $n\\to\\infty$."
+                },
+                {
+                  "id": "opt-3",
+                  "text": "$displaystyle\\int_a^b f(x)\\,dx = \\lim_{\\Delta x\\to 0}\\sum_{i=1}^{n} f(x_i^*)$",
+                  "isCorrect": false,
+                  "explanation": "Biểu thức chưa đầy đủ, thiếu $\\Delta x$."
+                },
+                {
+                  "id": "opt-4",
+                  "text": "$displaystyle\\int_a^b f(x)\\,dx = \\lim_{n\\to 0}\\sum_{i=1}^{n} f(x_i^*)\\,\\Delta x$",
+                  "isCorrect": false,
+                  "explanation": "Giới hạn nên là $n\\to\\infty$, không phải $n\\to0$."
+                }
+              ]
+            },
+            {
+              "question": "Theo Định lý Cơ bản của Giải tích, $displaystyle\\int_{a}^{b} f'(x)dx$ bằng gì?",
+              "options": [
+                {
+                  "id": "opt-4",
+                  "text": "$\\int_{a}^{b} f(x)dx$",
+                  "isCorrect": false,
+                  "explanation": "Không phải kết quả của tích phân đạo hàm."
+                },
+                {
+                  "id": "opt-1",
+                  "text": "$f(b)-f(a)$",
+                  "isCorrect": true,
+                  "explanation": "Đúng, Định lý Cơ bản liên kết đạo hàm và tích phân."
+                },
+                {
+                  "id": "opt-2",
+                  "text": "$f(a)-f(b)$",
+                  "isCorrect": false,
+                  "explanation": "Thứ tự ngược lại."
+                },
+                {
+                  "id": "opt-3",
+                  "text": "$f'(b)-f'(a)$",
+                  "isCorrect": false,
+                  "explanation": "Công thức liên quan tới đạo hàm, không phải tích phân."
+                }
+              ]
+            },
+            {
+              "question": "Trong lập trình hướng đối tượng, lớp (class) được mô tả là gì?",
+              "options": [
+                {
+                  "id": "opt-3",
+                  "text": "Một hàm thực hiện tính toán",
+                  "isCorrect": false,
+                  "explanation": "Hàm không phải là lớp."
+                },
+                {
+                  "id": "opt-4",
+                  "text": "Một biến toàn cục trong chương trình",
+                  "isCorrect": false,
+                  "explanation": "Biến toàn cục không liên quan tới lớp."
+                },
+                {
+                  "id": "opt-1",
+                  "text": "Bản thiết kế mô tả thuộc tính và hành vi của đối tượng",
+                  "isCorrect": true,
+                  "explanation": "Đúng, lớp là bản thiết kế."
+                },
+                {
+                  "id": "opt-2",
+                  "text": "Một đối tượng thực tế đang chạy trong bộ nhớ",
+                  "isCorrect": false,
+                  "explanation": "Đó là instance, không phải lớp."
+                }
+              ]
+            },
+            {
+              "question": "Khái niệm kế thừa (inheritance) trong OOP cho phép gì?",
+              "options": [
+                {
+                  "id": "opt-2",
+                  "text": "Đối tượng tự động sao chép toàn bộ mã nguồn của lớp cha",
+                  "isCorrect": false,
+                  "explanation": "Không sao chép mã, chỉ kế thừa cấu trúc."
+                },
+                {
+                  "id": "opt-3",
+                  "text": "Lớp cha có thể gọi các phương thức riêng của lớp con",
+                  "isCorrect": false,
+                  "explanation": "Ngược lại, lớp con mới có thể gọi phương thức của lớp cha."
+                },
+                {
+                  "id": "opt-4",
+                  "text": "Kế thừa làm giảm số lượng lớp trong chương trình",
+                  "isCorrect": false,
+                  "explanation": "Kế thừa tăng số lớp con, không giảm."
+                },
+                {
+                  "id": "opt-1",
+                  "text": "Lớp con nhận các thuộc tính và phương thức của lớp cha",
+                  "isCorrect": true,
+                  "explanation": "Đúng, kế thừa chia sẻ thuộc tính và phương thức."
+                }
+              ]
+            },
+            {
+              "question": "Công thức lực hấp dẫn giữa hai khối lượng $m_1$ và $m_2$ cách nhau khoảng cách $r$ là gì?",
+              "options": [
+                {
+                  "id": "opt-1",
+                  "text": "$F = G\\frac{m_1 m_2}{r^2}$",
+                  "isCorrect": true,
+                  "explanation": "Đúng, công thức Newton."
+                },
+                {
+                  "id": "opt-2",
+                  "text": "$F = G\\frac{m_1 + m_2}{r}$",
+                  "isCorrect": false,
+                  "explanation": "Công thức sai, phải là tích và bình phương khoảng cách."
+                },
+                {
+                  "id": "opt-3",
+                  "text": "$F = \\frac{G m_1 m_2}{r}$",
+                  "isCorrect": false,
+                  "explanation": "Thiếu bình phương $r$."
+                },
+                {
+                  "id": "opt-4",
+                  "text": "$F = G m_1 m_2 r^2$",
+                  "isCorrect": false,
+                  "explanation": "Phép nhân sai, không phải dạng này."
+                }
+              ]
+            },
+            {
+              "question": "Nếu khoảng cách giữa hai vật tăng gấp đôi, lực hấp dẫn sẽ thay đổi như thế nào?",
+              "options": [
+                {
+                  "id": "opt-4",
+                  "text": "Không thay đổi",
+                  "isCorrect": false,
+                  "explanation": "Lực phụ thuộc vào khoảng cách."
+                },
+                {
+                  "id": "opt-1",
+                  "text": "Giảm còn 1/4 lần lực ban đầu",
+                  "isCorrect": true,
+                  "explanation": "Lực tỉ lệ nghịch với $r^2$, nên giảm 1/4."
+                },
+                {
+                  "id": "opt-2",
+                  "text": "Giảm còn 1/2 lần lực ban đầu",
+                  "isCorrect": false,
+                  "explanation": "Không đúng, phải là 1/4."
+                },
+                {
+                  "id": "opt-3",
+                  "text": "Tăng gấp đôi lực ban đầu",
+                  "isCorrect": false,
+                  "explanation": "Lực giảm, không tăng."
+                }
+              ]
+            },
+            {
+              "question": "Trong rơi tự do, thời gian rơi từ độ cao $h$ được tính bằng công thức nào?",
+              "options": [
+                {
+                  "id": "opt-3",
+                  "text": "$t = \\sqrt{\\dfrac{h}{2g}}$",
+                  "isCorrect": false,
+                  "explanation": "Công thức sai."
+                },
+                {
+                  "id": "opt-4",
+                  "text": "$t = \\dfrac{2h}{g}$",
+                  "isCorrect": false,
+                  "explanation": "Không có căn bậc hai."
+                },
+                {
+                  "id": "opt-1",
+                  "text": "$t = \\sqrt{\\dfrac{2h}{g}}$",
+                  "isCorrect": true,
+                  "explanation": "Đúng, công thức chuyển động đều gia tốc."
+                },
+                {
+                  "id": "opt-2",
+                  "text": "$t = \\dfrac{h}{g}$",
+                  "isCorrect": false,
+                  "explanation": "Thiếu căn bậc hai và hệ số 2."
+                }
+              ]
+            },
+            {
+              "question": "Theo nguyên lý bất định Heisenberg, không thể đồng thời biết chính xác hai đại lượng nào?",
+              "options": [
+                {
+                  "id": "opt-2",
+                  "text": "Khối lượng và tốc độ",
+                  "isCorrect": false,
+                  "explanation": "Không phải cặp này."
+                },
+                {
+                  "id": "opt-3",
+                  "text": "Năng lượng và thời gian",
+                  "isCorrect": false,
+                  "explanation": "Cặp này là quan hệ khác, không phải Heisenberg."
+                },
+                {
+                  "id": "opt-4",
+                  "text": "Điện áp và dòng điện",
+                  "isCorrect": false,
+                  "explanation": "Liên quan tới mạch điện, không phải Heisenberg."
+                },
+                {
+                  "id": "opt-1",
+                  "text": "Vị trí và động lượng",
+                  "isCorrect": true,
+                  "explanation": "Đúng, nguyên lý Heisenberg."
+                }
+              ]
+            },
+            {
+              "question": "Trong cơ học lượng tử, hàm sóng $psi$ được dùng để tính gì?",
+              "options": [
+                {
+                  "id": "opt-1",
+                  "text": "Xác suất tìm thấy hạt trong một vùng không gian",
+                  "isCorrect": true,
+                  "explanation": "$|psi|^2$ cho xác suất."
+                },
+                {
+                  "id": "opt-2",
+                  "text": "Vận tốc tức thời của hạt",
+                  "isCorrect": false,
+                  "explanation": "Không phải hàm sóng tính vận tốc."
+                },
+                {
+                  "id": "opt-3",
+                  "text": "Khối lượng của hạt",
+                  "isCorrect": false,
+                  "explanation": "Khối lượng không được xác định bằng $psi$."
+                },
+                {
+                  "id": "opt-4",
+                  "text": "Năng lượng toàn phần của hệ thống",
+                  "isCorrect": false,
+                  "explanation": "Năng lượng liên quan tới toán tử Hamilton, không trực tiếp $psi$."
+                }
+              ]
+            },
+            {
+              "question": "Trong Python, câu lệnh nào dùng để in ra màn hình?",
+              "options": [
+                {
+                  "id": "opt-4",
+                  "text": "`display()`",
+                  "isCorrect": false,
+                  "explanation": "`display` là của Jupyter, không phải câu lệnh cơ bản."
+                },
+                {
+                  "id": "opt-1",
+                  "text": "`print()`",
+                  "isCorrect": true,
+                  "explanation": "`print()` là hàm in chuẩn."
+                },
+                {
+                  "id": "opt-2",
+                  "text": "`echo()`",
+                  "isCorrect": false,
+                  "explanation": "`echo` không phải hàm Python."
+                },
+                {
+                  "id": "opt-3",
+                  "text": "`output()`",
+                  "isCorrect": false,
+                  "explanation": "Không tồn tại hàm này trong Python."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "fqset-mxn5pbnk-uwux",
+          "title": "Bộ Quiz #2 (10 câu)",
+          "createdAt": "2026-12-14T10:55:28.832Z",
+          "language": "vi",
+          "questions": [
+            {
+              "question": "Trong định nghĩa tích phân xác định, các hình chữ nhật được lấy mẫu ở đâu?",
+              "options": [
+                {
+                  "id": "opt-1",
+                  "text": "Ở điểm trái mỗi phân đoạn",
+                  "isCorrect": true,
+                  "explanation": "Lấy mẫu trái là một cách chọn $x_i^*$."
+                },
+                {
+                  "id": "opt-2",
+                  "text": "Ở điểm giữa mỗi phân đoạn",
+                  "isCorrect": false,
+                  "explanation": "Không phải lựa chọn mặc định."
+                },
+                {
+                  "id": "opt-3",
+                  "text": "Ở điểm phải mỗi phân đoạn",
+                  "isCorrect": false,
+                  "explanation": "Không phải lựa chọn mặc định."
+                },
+                {
+                  "id": "opt-4",
+                  "text": "Ở vị trí ngẫu nhiên trong mỗi phân đoạn",
+                  "isCorrect": false,
+                  "explanation": "Có thể nhưng không nhất thiết."
+                }
+              ]
+            },
+            {
+              "question": "Khi số lượng phân đoạn $n$ tăng lên vô hạn, tổng Riemann sẽ:",
+              "options": [
+                {
+                  "id": "opt-1",
+                  "text": "Giảm dần đến 0",
+                  "isCorrect": false,
+                  "explanation": "Không đúng."
+                },
+                {
+                  "id": "opt-2",
+                  "text": "Tiệm cận giá trị của tích phân xác định",
+                  "isCorrect": true,
+                  "explanation": "Giới hạn của tổng Riemann là tích phân."
+                },
+                {
+                  "id": "opt-3",
+                  "text": "Tăng vô hạn",
+                  "isCorrect": false,
+                  "explanation": "Không đúng."
+                },
+                {
+                  "id": "opt-4",
+                  "text": "Biến đổi ngẫu nhiên",
+                  "isCorrect": false,
+                  "explanation": "Không có cơ sở."
+                }
+              ]
+            },
+            {
+              "question": "Trong lập trình hướng đối tượng, đối tượng (object) được mô tả là:",
+              "options": [
+                {
+                  "id": "opt-1",
+                  "text": "Một hàm thực thi các thao tác",
+                  "isCorrect": false,
+                  "explanation": "Không phải đối tượng."
+                },
+                {
+                  "id": "opt-2",
+                  "text": "Một tập hợp các lớp con",
+                  "isCorrect": false,
+                  "explanation": "Không phải đối tượng."
+                },
+                {
+                  "id": "opt-3",
+                  "text": "Một thực thể cụ thể có trạng thái và hành vi",
+                  "isCorrect": true,
+                  "explanation": "Đúng, object kết hợp dữ liệu và phương thức."
+                },
+                {
+                  "id": "opt-4",
+                  "text": "Một giao diện người dùng",
+                  "isCorrect": false,
+                  "explanation": "Không liên quan."
+                }
+              ]
+            },
+            {
+              "question": "Khái niệm đóng gói (encapsulation) trong OOP nhằm:",
+              "options": [
+                {
+                  "id": "opt-1",
+                  "text": "Tăng tốc độ thực thi chương trình",
+                  "isCorrect": false,
+                  "explanation": "Không phải mục đích chính."
+                },
+                {
+                  "id": "opt-2",
+                  "text": "Cho phép kế thừa đa cấp",
+                  "isCorrect": false,
+                  "explanation": "Không liên quan."
+                },
+                {
+                  "id": "opt-3",
+                  "text": "Tách biệt giao diện và cài đặt phần cứng",
+                  "isCorrect": false,
+                  "explanation": "Không đúng."
+                },
+                {
+                  "id": "opt-4",
+                  "text": "Bảo vệ dữ liệu nội bộ khỏi truy cập trái phép",
+                  "isCorrect": true,
+                  "explanation": "Đóng gói ẩn dữ liệu nội bộ."
+                }
+              ]
+            },
+            {
+              "question": "Gia tốc trọng trường trên Trái Đất gần bề mặt khoảng bao nhiêu?",
+              "options": [
+                {
+                  "id": "opt-1",
+                  "text": "9,8 m/s²",
+                  "isCorrect": true,
+                  "explanation": "Giá trị chuẩn cho g."
+                },
+                {
+                  "id": "opt-2",
+                  "text": "3,0 m/s²",
+                  "isCorrect": false,
+                  "explanation": "Quá thấp."
+                },
+                {
+                  "id": "opt-3",
+                  "text": "15,0 m/s²",
+                  "isCorrect": false,
+                  "explanation": "Quá cao."
+                },
+                {
+                  "id": "opt-4",
+                  "text": "0 m/s²",
+                  "isCorrect": false,
+                  "explanation": "Không đúng."
+                }
+              ]
+            },
+            {
+              "question": "Trong cơ học lượng tử, hàm sóng $psi$ khi được chuẩn hoá thỏa mãn:",
+              "options": [
+                {
+                  "id": "opt-1",
+                  "text": "$int |psi|^2 dV = 0$",
+                  "isCorrect": false,
+                  "explanation": "Không đúng."
+                },
+                {
+                  "id": "opt-2",
+                  "text": "$int |psi|^2 dV = 1$",
+                  "isCorrect": true,
+                  "explanation": "Chuẩn hoá nghĩa xác suất tổng bằng 1."
+                },
+                {
+                  "id": "opt-3",
+                  "text": "$int psi dV = 1$",
+                  "isCorrect": false,
+                  "explanation": "Không phải chuẩn hoá."
+                },
+                {
+                  "id": "opt-4",
+                  "text": "$|psi| = 1$ tại mọi điểm",
+                  "isCorrect": false,
+                  "explanation": "Không đúng."
+                }
+              ]
+            },
+            {
+              "question": "Trong Python, để khai báo một biến mới, ta cần:",
+              "options": [
+                {
+                  "id": "opt-1",
+                  "text": "Sử dụng từ khóa `var`",
+                  "isCorrect": false,
+                  "explanation": "Python không có từ khóa này."
+                },
+                {
+                  "id": "opt-2",
+                  "text": "Gán giá trị cho một tên chưa tồn tại",
+                  "isCorrect": false,
+                  "explanation": "Cần gán giá trị, nhưng chưa đủ mô tả."
+                },
+                {
+                  "id": "opt-3",
+                  "text": "Gán giá trị cho một tên, ví dụ `x = 5`",
+                  "isCorrect": true,
+                  "explanation": "Biến được tạo khi gán lần đầu."
+                },
+                {
+                  "id": "opt-4",
+                  "text": "Khai báo kiểu dữ liệu trước khi gán",
+                  "isCorrect": false,
+                  "explanation": "Python không yêu cầu khai báo kiểu."
+                }
+              ]
+            },
+            {
+              "question": "Câu lệnh nào trong Python dùng để in ra màn hình?",
+              "options": [
+                {
+                  "id": "opt-4",
+                  "text": "`display()`",
+                  "isCorrect": false,
+                  "explanation": "Không phải Python."
+                },
+                {
+                  "id": "opt-1",
+                  "text": "`output()`",
+                  "isCorrect": false,
+                  "explanation": "Không tồn tại."
+                },
+                {
+                  "id": "opt-2",
+                  "text": "`echo()`",
+                  "isCorrect": false,
+                  "explanation": "Không phải Python."
+                },
+                {
+                  "id": "opt-3",
+                  "text": "`print()`",
+                  "isCorrect": true,
+                  "explanation": "`print()` là câu lệnh in."
+                }
+              ]
+            },
+            {
+              "question": "Trong OOP, khái niệm kế thừa (inheritance) cho phép:",
+              "options": [
+                {
+                  "id": "opt-2",
+                  "text": "Một lớp con chia sẻ thuộc tính và phương thức của lớp cha",
+                  "isCorrect": true,
+                  "explanation": "Kế thừa cho phép chia sẻ."
+                },
+                {
+                  "id": "opt-3",
+                  "text": "Định nghĩa lại toàn bộ các phương thức của lớp cha",
+                  "isCorrect": false,
+                  "explanation": "Không phải toàn bộ."
+                },
+                {
+                  "id": "opt-4",
+                  "text": "Tạo ra một giao diện đồ họa mới",
+                  "isCorrect": false,
+                  "explanation": "Không liên quan."
+                },
+                {
+                  "id": "opt-1",
+                  "text": "Một lớp tạo ra nhiều đối tượng độc lập",
+                  "isCorrect": false,
+                  "explanation": "Đó là khái niệm instance."
+                }
+              ]
+            },
+            {
+              "question": "Trong các bài học 1‑5, phát biểu nào dưới đây mô tả đúng các khái niệm chính của từng bài học?",
+              "options": [
+                {
+                  "id": "opt-4",
+                  "text": "Tích phân xác định được tính bằng công thức $\\int_a^b f(x)dx = \\sum_{i=1}^n f(x_i)\\Delta x$ mà không cần giới hạn; trong OOP, kế thừa là việc sao chép mã nguồn; lực hấp dẫn luôn không đổi; nguyên lý Heisenberg cho phép đo đồng thời vị trí và động lượng; trong",
+                  "isCorrect": false,
+                  "explanation": "Nhiều phần sai so với các bài học."
+                },
+                {
+                  "id": "opt-1",
+                  "text": "Tích phân xác định cho phép tính diện tích bằng giới hạn của tổng Riemann; lớp là bản thiết kế cho đối tượng; lực hấp dẫn tỷ lệ thuận với tích khối lượng và nghịch đảo bình phương khoảng cách; nguyên lý Heisenberg cho rằng không thể đồng thời biết chính xác vị",
+                  "isCorrect": true,
+                  "explanation": "Mỗi phần của câu đúng với nội dung của các bài học 1‑5."
+                },
+                {
+                  "id": "opt-2",
+                  "text": "Tích phân xác định tính diện tích bằng công thức $\\int_a^b f(x)dx = f(b)-f(a)$; đối tượng là bản thiết kế cho lớp; lực hấp dẫn giảm một nửa khi khoảng cách gấp đôi; nguyên lý Heisenberg nói không thể biết đồng thời năng lượng và thời gian; trong Python, lệnh i",
+                  "isCorrect": false,
+                  "explanation": "Các khái niệm đều sai hoặc lẫn lộn."
+                },
+                {
+                  "id": "opt-3",
+                  "text": "Tích phân xác định chỉ áp dụng cho hàm số không liên tục; lớp là một đối tượng cụ thể đã được khởi tạo; lực hấp dẫn không phụ thuộc vào khoảng cách; nguyên lý Heisenberg liên quan tới độ dài sóng; trong Python, từ khóa def dùng để in ra màn hình.",
+                  "isCorrect": false,
+                  "explanation": "Các mô tả không khớp với nội dung bài học."
+                }
+              ]
+            }
+          ],
+          "translations": {
+            "en": {
+              "title": "Quiz Set #2 (10 questions)",
+              "questions": [
+                {
+                  "question": "In the definition of a definite integral, where are the rectangles sampled?",
+                  "options": [
+                    {
+                      "id": "opt-1",
+                      "text": "At the left endpoint of each subinterval",
+                      "isCorrect": true,
+                      "explanation": "Left sampling is a way to choose $x_i^*$."
+                    },
+                    {
+                      "id": "opt-2",
+                      "text": "At the midpoint of each subinterval",
+                      "isCorrect": false,
+                      "explanation": "Not the default choice."
+                    },
+                    {
+                      "id": "opt-3",
+                      "text": "At the right endpoint of each subinterval",
+                      "isCorrect": false,
+                      "explanation": "Not the default choice."
+                    },
+                    {
+                      "id": "opt-4",
+                      "text": "At a random point within each subinterval",
+                      "isCorrect": false,
+                      "explanation": "Possible but not required."
+                    }
+                  ]
+                },
+                {
+                  "question": "As the number of subintervals $n$ approaches infinity, the Riemann sum will:",
+                  "options": [
+                    {
+                      "id": "opt-1",
+                      "text": "Decrease to 0",
+                      "isCorrect": false,
+                      "explanation": "Incorrect."
+                    },
+                    {
+                      "id": "opt-2",
+                      "text": "Approach the value of the definite integral",
+                      "isCorrect": true,
+                      "explanation": "The limit of the Riemann sum is the integral."
+                    },
+                    {
+                      "id": "opt-3",
+                      "text": "Increase without bound",
+                      "isCorrect": false,
+                      "explanation": "Incorrect."
+                    },
+                    {
+                      "id": "opt-4",
+                      "text": "Vary randomly",
+                      "isCorrect": false,
+                      "explanation": "No basis for this."
+                    }
+                  ]
+                },
+                {
+                  "question": "In object‑oriented programming, an object is described as:",
+                  "options": [
+                    {
+                      "id": "opt-1",
+                      "text": "function that performs operations",
+                      "isCorrect": false,
+                      "explanation": "Not an object."
+                    },
+                    {
+                      "id": "opt-2",
+                      "text": "collection of subclasses",
+                      "isCorrect": false,
+                      "explanation": "Not an object."
+                    },
+                    {
+                      "id": "opt-3",
+                      "text": "concrete entity with state and behavior",
+                      "isCorrect": true,
+                      "explanation": "Correct, an object combines data and methods."
+                    },
+                    {
+                      "id": "opt-4",
+                      "text": "user interface",
+                      "isCorrect": false,
+                      "explanation": "Irrelevant."
+                    }
+                  ]
+                },
+                {
+                  "question": "The concept of encapsulation in OOP aims to:",
+                  "options": [
+                    {
+                      "id": "opt-1",
+                      "text": "Increase program execution speed",
+                      "isCorrect": false,
+                      "explanation": "Not the primary purpose."
+                    },
+                    {
+                      "id": "opt-2",
+                      "text": "Allow multilevel inheritance",
+                      "isCorrect": false,
+                      "explanation": "Unrelated."
+                    },
+                    {
+                      "id": "opt-3",
+                      "text": "Separate interface from hardware implementation",
+                      "isCorrect": false,
+                      "explanation": "Incorrect."
+                    },
+                    {
+                      "id": "opt-4",
+                      "text": "Protect internal data from unauthorized access",
+                      "isCorrect": true,
+                      "explanation": "Encapsulation hides internal data."
+                    }
+                  ]
+                },
+                {
+                  "question": "What is the approximate gravitational acceleration near Earth's surface?",
+                  "options": [
+                    {
+                      "id": "opt-1",
+                      "text": "9.8 m/s²",
+                      "isCorrect": true,
+                      "explanation": "Standard value for g."
+                    },
+                    {
+                      "id": "opt-2",
+                      "text": "3.0 m/s²",
+                      "isCorrect": false,
+                      "explanation": "Too low."
+                    },
+                    {
+                      "id": "opt-3",
+                      "text": "15.0 m/s²",
+                      "isCorrect": false,
+                      "explanation": "Too high."
+                    },
+                    {
+                      "id": "opt-4",
+                      "text": "0 m/s²",
+                      "isCorrect": false,
+                      "explanation": "Incorrect."
+                    }
+                  ]
+                },
+                {
+                  "question": "In quantum mechanics, a normalized wave function $psi$ satisfies:",
+                  "options": [
+                    {
+                      "id": "opt-1",
+                      "text": "$int |psi|^2 dV = 0$",
+                      "isCorrect": false,
+                      "explanation": "Incorrect."
+                    },
+                    {
+                      "id": "opt-2",
+                      "text": "$int |psi|^2 dV = 1$",
+                      "isCorrect": true,
+                      "explanation": "Normalization means the total probability equals 1."
+                    },
+                    {
+                      "id": "opt-3",
+                      "text": "$int psi dV = 1$",
+                      "isCorrect": false,
+                      "explanation": "Not a normalization condition."
+                    },
+                    {
+                      "id": "opt-4",
+                      "text": "$|psi| = 1$ at every point",
+                      "isCorrect": false,
+                      "explanation": "Incorrect."
+                    }
+                  ]
+                },
+                {
+                  "question": "In Python, to declare a new variable you need to:",
+                  "options": [
+                    {
+                      "id": "opt-1",
+                      "text": "Use the keyword `var`",
+                      "isCorrect": false,
+                      "explanation": "Python has no such keyword."
+                    },
+                    {
+                      "id": "opt-2",
+                      "text": "Assign a value to a name that does not yet exist",
+                      "isCorrect": false,
+                      "explanation": "Assignment creates the name, but this description is incomplete."
+                    },
+                    {
+                      "id": "opt-3",
+                      "text": "Assign a value to a name, e.g., `x = 5`",
+                      "isCorrect": true,
+                      "explanation": "A variable is created on first assignment."
+                    },
+                    {
+                      "id": "opt-4",
+                      "text": "Declare the data type before assigning",
+                      "isCorrect": false,
+                      "explanation": "Python does not require type declarations."
+                    }
+                  ]
+                },
+                {
+                  "question": "Which statement in Python is used to print to the screen?",
+                  "options": [
+                    {
+                      "id": "opt-4",
+                      "text": "`display()`",
+                      "isCorrect": false,
+                      "explanation": "Not a Python function."
+                    },
+                    {
+                      "id": "opt-1",
+                      "text": "`output()`",
+                      "isCorrect": false,
+                      "explanation": "Does not exist."
+                    },
+                    {
+                      "id": "opt-2",
+                      "text": "`echo()`",
+                      "isCorrect": false,
+                      "explanation": "Not a Python function."
+                    },
+                    {
+                      "id": "opt-3",
+                      "text": "`print()`",
+                      "isCorrect": true,
+                      "explanation": "`print()` is the print statement."
+                    }
+                  ]
+                },
+                {
+                  "question": "In OOP, the concept of inheritance allows:",
+                  "options": [
+                    {
+                      "id": "opt-2",
+                      "text": "subclass to share attributes and methods of its superclass",
+                      "isCorrect": true,
+                      "explanation": "Inheritance enables sharing."
+                    },
+                    {
+                      "id": "opt-3",
+                      "text": "To redefine all methods of the superclass",
+                      "isCorrect": false,
+                      "explanation": "Not all methods need to be redefined."
+                    },
+                    {
+                      "id": "opt-4",
+                      "text": "To create a new graphical user interface",
+                      "isCorrect": false,
+                      "explanation": "Unrelated."
+                    },
+                    {
+                      "id": "opt-1",
+                      "text": "class to produce many independent objects",
+                      "isCorrect": false,
+                      "explanation": "That describes instances."
+                    }
+                  ]
+                },
+                {
+                  "question": "Among lessons 1‑5, which statement below correctly describes the main concepts of each lesson?",
+                  "options": [
+                    {
+                      "id": "opt-4",
+                      "text": "The definite integral is computed by the formula $\\int_a^b f(x)dx = \\sum_{i=1}^n f(x_i)\\Delta x$ without taking a limit; in OOP, inheritance is the copying of source code; gravitational force is always constant; the Heisenberg principle allows simultaneous mea",
+                      "isCorrect": false,
+                      "explanation": "Many parts are incorrect compared with the lessons."
+                    },
+                    {
+                      "id": "opt-1",
+                      "text": "The definite integral allows area calculation as the limit of Riemann sums; a class is a blueprint for an object; gravitational force is proportional to the product of masses and inversely proportional to the square of the distance; the Heisenberg principle st",
+                      "isCorrect": true,
+                      "explanation": "Each part of the sentence matches the content of lessons 1‑5."
+                    },
+                    {
+                      "id": "opt-2",
+                      "text": "The definite integral calculates area by the formula $\\int_a^b f(x)dx = f(b)-f(a)$; an object is a blueprint for a class; gravitational force halves when the distance doubles; the Heisenberg principle says that energy and time cannot be known simultaneously; i",
+                      "isCorrect": false,
+                      "explanation": "All concepts are wrong or mixed."
+                    },
+                    {
+                      "id": "opt-3",
+                      "text": "The definite integral applies only to discontinuous functions; a class is a specific instantiated object; gravitational force does not depend on distance; the Heisenberg principle relates to wavelength; in Python, the keyword def is used to print to the screen",
+                      "isCorrect": false,
+                      "explanation": "The descriptions do not match the lesson content."
+                    }
+                  ]
+                }
+              ]
+            },
+            "vi": {
+              "title": "Bộ Quiz #2 (10 câu)",
+              "questions": [
+                {
+                  "question": "Trong định nghĩa tích phân xác định, các hình chữ nhật được lấy mẫu ở đâu?",
+                  "options": [
+                    {
+                      "id": "opt-1",
+                      "text": "Ở điểm trái mỗi phân đoạn",
+                      "isCorrect": true,
+                      "explanation": "Lấy mẫu trái là một cách chọn $x_i^*$."
+                    },
+                    {
+                      "id": "opt-2",
+                      "text": "Ở điểm giữa mỗi phân đoạn",
+                      "isCorrect": false,
+                      "explanation": "Không phải lựa chọn mặc định."
+                    },
+                    {
+                      "id": "opt-3",
+                      "text": "Ở điểm phải mỗi phân đoạn",
+                      "isCorrect": false,
+                      "explanation": "Không phải lựa chọn mặc định."
+                    },
+                    {
+                      "id": "opt-4",
+                      "text": "Ở vị trí ngẫu nhiên trong mỗi phân đoạn",
+                      "isCorrect": false,
+                      "explanation": "Có thể nhưng không nhất thiết."
+                    }
+                  ]
+                },
+                {
+                  "question": "Khi số lượng phân đoạn $n$ tăng lên vô hạn, tổng Riemann sẽ:",
+                  "options": [
+                    {
+                      "id": "opt-1",
+                      "text": "Giảm dần đến 0",
+                      "isCorrect": false,
+                      "explanation": "Không đúng."
+                    },
+                    {
+                      "id": "opt-2",
+                      "text": "Tiệm cận giá trị của tích phân xác định",
+                      "isCorrect": true,
+                      "explanation": "Giới hạn của tổng Riemann là tích phân."
+                    },
+                    {
+                      "id": "opt-3",
+                      "text": "Tăng vô hạn",
+                      "isCorrect": false,
+                      "explanation": "Không đúng."
+                    },
+                    {
+                      "id": "opt-4",
+                      "text": "Biến đổi ngẫu nhiên",
+                      "isCorrect": false,
+                      "explanation": "Không có cơ sở."
+                    }
+                  ]
+                },
+                {
+                  "question": "Trong lập trình hướng đối tượng, đối tượng (object) được mô tả là:",
+                  "options": [
+                    {
+                      "id": "opt-1",
+                      "text": "Một hàm thực thi các thao tác",
+                      "isCorrect": false,
+                      "explanation": "Không phải đối tượng."
+                    },
+                    {
+                      "id": "opt-2",
+                      "text": "Một tập hợp các lớp con",
+                      "isCorrect": false,
+                      "explanation": "Không phải đối tượng."
+                    },
+                    {
+                      "id": "opt-3",
+                      "text": "Một thực thể cụ thể có trạng thái và hành vi",
+                      "isCorrect": true,
+                      "explanation": "Đúng, object kết hợp dữ liệu và phương thức."
+                    },
+                    {
+                      "id": "opt-4",
+                      "text": "Một giao diện người dùng",
+                      "isCorrect": false,
+                      "explanation": "Không liên quan."
+                    }
+                  ]
+                },
+                {
+                  "question": "Khái niệm đóng gói (encapsulation) trong OOP nhằm:",
+                  "options": [
+                    {
+                      "id": "opt-1",
+                      "text": "Tăng tốc độ thực thi chương trình",
+                      "isCorrect": false,
+                      "explanation": "Không phải mục đích chính."
+                    },
+                    {
+                      "id": "opt-2",
+                      "text": "Cho phép kế thừa đa cấp",
+                      "isCorrect": false,
+                      "explanation": "Không liên quan."
+                    },
+                    {
+                      "id": "opt-3",
+                      "text": "Tách biệt giao diện và cài đặt phần cứng",
+                      "isCorrect": false,
+                      "explanation": "Không đúng."
+                    },
+                    {
+                      "id": "opt-4",
+                      "text": "Bảo vệ dữ liệu nội bộ khỏi truy cập trái phép",
+                      "isCorrect": true,
+                      "explanation": "Đóng gói ẩn dữ liệu nội bộ."
+                    }
+                  ]
+                },
+                {
+                  "question": "Gia tốc trọng trường trên Trái Đất gần bề mặt khoảng bao nhiêu?",
+                  "options": [
+                    {
+                      "id": "opt-1",
+                      "text": "9,8 m/s²",
+                      "isCorrect": true,
+                      "explanation": "Giá trị chuẩn cho g."
+                    },
+                    {
+                      "id": "opt-2",
+                      "text": "3,0 m/s²",
+                      "isCorrect": false,
+                      "explanation": "Quá thấp."
+                    },
+                    {
+                      "id": "opt-3",
+                      "text": "15,0 m/s²",
+                      "isCorrect": false,
+                      "explanation": "Quá cao."
+                    },
+                    {
+                      "id": "opt-4",
+                      "text": "0 m/s²",
+                      "isCorrect": false,
+                      "explanation": "Không đúng."
+                    }
+                  ]
+                },
+                {
+                  "question": "Trong cơ học lượng tử, hàm sóng $psi$ khi được chuẩn hoá thỏa mãn:",
+                  "options": [
+                    {
+                      "id": "opt-1",
+                      "text": "$int |psi|^2 dV = 0$",
+                      "isCorrect": false,
+                      "explanation": "Không đúng."
+                    },
+                    {
+                      "id": "opt-2",
+                      "text": "$int |psi|^2 dV = 1$",
+                      "isCorrect": true,
+                      "explanation": "Chuẩn hoá nghĩa xác suất tổng bằng 1."
+                    },
+                    {
+                      "id": "opt-3",
+                      "text": "$int psi dV = 1$",
+                      "isCorrect": false,
+                      "explanation": "Không phải chuẩn hoá."
+                    },
+                    {
+                      "id": "opt-4",
+                      "text": "$|psi| = 1$ tại mọi điểm",
+                      "isCorrect": false,
+                      "explanation": "Không đúng."
+                    }
+                  ]
+                },
+                {
+                  "question": "Trong Python, để khai báo một biến mới, ta cần:",
+                  "options": [
+                    {
+                      "id": "opt-1",
+                      "text": "Sử dụng từ khóa `var`",
+                      "isCorrect": false,
+                      "explanation": "Python không có từ khóa này."
+                    },
+                    {
+                      "id": "opt-2",
+                      "text": "Gán giá trị cho một tên chưa tồn tại",
+                      "isCorrect": false,
+                      "explanation": "Cần gán giá trị, nhưng chưa đủ mô tả."
+                    },
+                    {
+                      "id": "opt-3",
+                      "text": "Gán giá trị cho một tên, ví dụ `x = 5`",
+                      "isCorrect": true,
+                      "explanation": "Biến được tạo khi gán lần đầu."
+                    },
+                    {
+                      "id": "opt-4",
+                      "text": "Khai báo kiểu dữ liệu trước khi gán",
+                      "isCorrect": false,
+                      "explanation": "Python không yêu cầu khai báo kiểu."
+                    }
+                  ]
+                },
+                {
+                  "question": "Câu lệnh nào trong Python dùng để in ra màn hình?",
+                  "options": [
+                    {
+                      "id": "opt-4",
+                      "text": "`display()`",
+                      "isCorrect": false,
+                      "explanation": "Không phải Python."
+                    },
+                    {
+                      "id": "opt-1",
+                      "text": "`output()`",
+                      "isCorrect": false,
+                      "explanation": "Không tồn tại."
+                    },
+                    {
+                      "id": "opt-2",
+                      "text": "`echo()`",
+                      "isCorrect": false,
+                      "explanation": "Không phải Python."
+                    },
+                    {
+                      "id": "opt-3",
+                      "text": "`print()`",
+                      "isCorrect": true,
+                      "explanation": "`print()` là câu lệnh in."
+                    }
+                  ]
+                },
+                {
+                  "question": "Trong OOP, khái niệm kế thừa (inheritance) cho phép:",
+                  "options": [
+                    {
+                      "id": "opt-2",
+                      "text": "Một lớp con chia sẻ thuộc tính và phương thức của lớp cha",
+                      "isCorrect": true,
+                      "explanation": "Kế thừa cho phép chia sẻ."
+                    },
+                    {
+                      "id": "opt-3",
+                      "text": "Định nghĩa lại toàn bộ các phương thức của lớp cha",
+                      "isCorrect": false,
+                      "explanation": "Không phải toàn bộ."
+                    },
+                    {
+                      "id": "opt-4",
+                      "text": "Tạo ra một giao diện đồ họa mới",
+                      "isCorrect": false,
+                      "explanation": "Không liên quan."
+                    },
+                    {
+                      "id": "opt-1",
+                      "text": "Một lớp tạo ra nhiều đối tượng độc lập",
+                      "isCorrect": false,
+                      "explanation": "Đó là khái niệm instance."
+                    }
+                  ]
+                },
+                {
+                  "question": "Trong các bài học 1‑5, phát biểu nào dưới đây mô tả đúng các khái niệm chính của từng bài học?",
+                  "options": [
+                    {
+                      "id": "opt-4",
+                      "text": "Tích phân xác định được tính bằng công thức $\\int_a^b f(x)dx = \\sum_{i=1}^n f(x_i)\\Delta x$ mà không cần giới hạn; trong OOP, kế thừa là việc sao chép mã nguồn; lực hấp dẫn luôn không đổi; nguyên lý Heisenberg cho phép đo đồng thời vị trí và động lượng; trong",
+                      "isCorrect": false,
+                      "explanation": "Nhiều phần sai so với các bài học."
+                    },
+                    {
+                      "id": "opt-1",
+                      "text": "Tích phân xác định cho phép tính diện tích bằng giới hạn của tổng Riemann; lớp là bản thiết kế cho đối tượng; lực hấp dẫn tỷ lệ thuận với tích khối lượng và nghịch đảo bình phương khoảng cách; nguyên lý Heisenberg cho rằng không thể đồng thời biết chính xác vị",
+                      "isCorrect": true,
+                      "explanation": "Mỗi phần của câu đúng với nội dung của các bài học 1‑5."
+                    },
+                    {
+                      "id": "opt-2",
+                      "text": "Tích phân xác định tính diện tích bằng công thức $\\int_a^b f(x)dx = f(b)-f(a)$; đối tượng là bản thiết kế cho lớp; lực hấp dẫn giảm một nửa khi khoảng cách gấp đôi; nguyên lý Heisenberg nói không thể biết đồng thời năng lượng và thời gian; trong Python, lệnh i",
+                      "isCorrect": false,
+                      "explanation": "Các khái niệm đều sai hoặc lẫn lộn."
+                    },
+                    {
+                      "id": "opt-3",
+                      "text": "Tích phân xác định chỉ áp dụng cho hàm số không liên tục; lớp là một đối tượng cụ thể đã được khởi tạo; lực hấp dẫn không phụ thuộc vào khoảng cách; nguyên lý Heisenberg liên quan tới độ dài sóng; trong Python, từ khóa def dùng để in ra màn hình.",
+                      "isCorrect": false,
+                      "explanation": "Các mô tả không khớp với nội dung bài học."
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "flashcards": [
+        {
+          "id": "ai-ffc-mxn5s3gf-1",
+          "category": "concept",
+          "keyword": "Định nghĩa tích phân xác định",
+          "definition": "Giới hạn của tổng Riemann khi số phần tử tăng vô hạn.",
+          "bullets": [
+            "Cho hàm liên tục trên [a,b]",
+            "Phân đoạn thành n đoạn rộng Δx=(b-a)/n",
+            "Chọn điểm mẫu x_i* trong mỗi đoạn"
+          ],
+          "formula": "\\int_{a}^{b} f(x)\\,dx = \\lim_{n\\to\\infty}\\sum_{i=1}^{n} f(x_i^*)\\,\\Delta x",
+          "explanation": "Nhớ rằng Δx luôn bằng (b-a)/n."
+        },
+        {
+          "id": "ai-ffc-mxn5s3gf-2",
+          "category": "formula",
+          "keyword": "Định lý Cơ bản của Giải tích",
+          "definition": "Liên hệ giữa tích phân và đạo hàm.",
+          "bullets": [
+            "∫_a^b f'(x)dx = f(b)-f(a)",
+            "Biến bài toán tính diện tích thành tính giá trị hàm"
+          ],
+          "formula": "\\int_{a}^{b} f'(x)\\,dx = f(b)-f(a)",
+          "explanation": "Áp dụng khi biết nguyên hàm của f'."
+        },
+        {
+          "id": "ai-ffc-mxn5s3gf-3",
+          "category": "concept",
+          "keyword": "Lớp và đối tượng trong OOP",
+          "definition": "Lớp là bản thiết kế, đối tượng là thực thể của lớp.",
+          "bullets": [
+            "Lớp mô tả thuộc tính và phương thức",
+            "Đối tượng có dữ liệu riêng",
+            "Một lớp tạo nhiều đối tượng"
+          ],
+          "explanation": "Đối tượng = instance của class."
+        },
+        {
+          "id": "ai-ffc-mxn5s3gf-4",
+          "category": "summary",
+          "keyword": "Các nguyên tắc OOP cốt lõi",
+          "definition": "Ba nguyên tắc chính của lập trình hướng đối tượng.",
+          "bullets": [
+            "Đóng gói (Encapsulation) bảo vệ dữ liệu",
+            "Kế thừa (Inheritance) chia sẻ thuộc tính",
+            "Đa hình (Polymorphism) cho phép giao diện chung"
+          ],
+          "explanation": "Nhớ rằng đa hình thường dùng phương thức ảo."
+        },
+        {
+          "id": "ai-ffc-mxn5s3gf-5",
+          "category": "concept",
+          "keyword": "Công thức lực hấp dẫn",
+          "definition": "Lực hút giữa hai khối lượng tùy thuộc vào khoảng cách.",
+          "bullets": [
+            "F = G·(m1·m2)/r^2",
+            "G = 6,674×10⁻¹¹ N·m²/kg²",
+            "Khoảng cách gấp đôi → lực giảm 1/4"
+          ],
+          "formula": "F = G \\frac{m_{1} m_{2}}{r^{2}}",
+          "explanation": "G luôn không đổi trong môi trường địa phương."
+        },
+        {
+          "id": "ai-ffc-mxn5s3gf-6",
+          "category": "example",
+          "keyword": "Thời gian rơi tự do từ độ cao 5m",
+          "definition": "Tính thời gian rơi khi gia tốc trọng trường g≈9,8 m/s².",
+          "bullets": [
+            "s = ½ g t²",
+            "t = √(2s/g)",
+            "Thay s=5m, g=9,8 → t≈1,0 s"
+          ],
+          "formula": "t = \\sqrt{\\frac{2h}{g}}",
+          "explanation": "Công thức chỉ áp dụng khi không có sức cản."
+        },
+        {
+          "id": "ai-ffc-mxn5s3gf-7",
+          "category": "concept",
+          "keyword": "Nguyên lý bất định Heisenberg",
+          "definition": "Không thể đo đồng thời vị trí và động lượng một cách chính xác.",
+          "bullets": [
+            "Δx·Δp ≥ ħ/2",
+            "Độ không chắc chắn tăng khi đo một trong hai",
+            "Áp dụng cho các hạt vi mô"
+          ],
+          "explanation": "ħ là hằng số Planck chia 2π."
+        },
+        {
+          "id": "ai-ffc-mxn5s3gf-8",
+          "category": "summary",
+          "keyword": "Hai mặt sóng‑hạt của vật chất",
+          "definition": "Các hạt cũng có tính chất sóng, mô tả bằng bước sóng de Broglie.",
+          "bullets": [
+            "λ = h/p",
+            "Giải thích hiện tượng giao thoa của electron",
+            "Xác nhận qua thí nghiệm khe đôi"
+          ],
+          "explanation": "h là hằng số Planck, p là động lượng."
+        },
+        {
+          "id": "ai-ffc-mxn5s3gf-9",
+          "category": "concept",
+          "keyword": "Cú pháp cơ bản Python",
+          "definition": "Cách khai báo biến, in ra màn hình và các kiểu dữ liệu cơ bản.",
+          "bullets": [
+            "Biến tạo khi gán giá trị",
+            "print() hiển thị bất kỳ đối tượng nào",
+            "Kiểu dữ liệu: int, float, str, bool"
+          ],
+          "explanation": "Không cần khai báo kiểu trước."
+        },
+        {
+          "id": "ai-ffc-mxn5s3gf-10",
+          "category": "summary",
+          "keyword": "Cấu trúc điều khiển Python",
+          "definition": "Các câu lệnh điều kiện và vòng lặp cơ bản.",
+          "bullets": [
+            "if‑elif‑else cho quyết định",
+            "for lặp qua iterable",
+            "while lặp khi điều kiện đúng"
+          ],
+          "explanation": "Indentation (thụt lề) quyết định khối lệnh."
+        }
+      ],
+      "flashcardTranslations": {
+        "en": [
+          {
+            "id": "ai-ffc-mxn5s3gf-1",
+            "category": "concept",
+            "keyword": "Definition of a definite integral",
+            "definition": "The limit of a Riemann sum as the number of subintervals approaches infinity.",
+            "bullets": [
+              "Given a continuous function on [a,b]",
+              "Partition into n subintervals of width Δx=(b-a)/n",
+              "Choose a sample point x_i* in each subinterval"
+            ],
+            "formula": "\\int_{a}^{b} f(x)\\,dx = \\lim_{n\\to\\infty}\\sum_{i=1}^{n} f(x_i^*)\\,\\Delta x",
+            "explanation": "Remember that Δx is always (b-a)/n."
+          },
+          {
+            "id": "ai-ffc-mxn5s3gf-2",
+            "category": "formula",
+            "keyword": "Fundamental Theorem of Calculus",
+            "definition": "Relates integrals to derivatives.",
+            "bullets": [
+              "∫_a^b f'(x)dx = f(b)-f(a)",
+              "Transforms an area problem into evaluating the antiderivative"
+            ],
+            "formula": "\\int_{a}^{b} f'(x)\\,dx = f(b)-f(a)",
+            "explanation": "Apply when the antiderivative of f' is known."
+          },
+          {
+            "id": "ai-ffc-mxn5s3gf-3",
+            "category": "concept",
+            "keyword": "Class and object in OOP",
+            "definition": "A class is a blueprint; an object is an instance of that class.",
+            "bullets": [
+              "A class describes attributes and methods",
+              "An object holds its own data",
+              "One class can create many objects"
+            ],
+            "explanation": "An object = instance of a class."
+          },
+          {
+            "id": "ai-ffc-mxn5s3gf-4",
+            "category": "summary",
+            "keyword": "Core OOP principles",
+            "definition": "The three main principles of object‑oriented programming.",
+            "bullets": [
+              "Encapsulation protects data",
+              "Inheritance shares attributes",
+              "Polymorphism allows a common interface"
+            ],
+            "explanation": "Recall that polymorphism is usually implemented with virtual methods."
+          },
+          {
+            "id": "ai-ffc-mxn5s3gf-5",
+            "category": "concept",
+            "keyword": "Gravitational force formula",
+            "definition": "The attractive force between two masses depends on their separation.",
+            "bullets": [
+              "F = G·(m1·m2)/r^2",
+              "G = 6.674×10⁻¹¹ N·m²/kg²",
+              "Doubling the distance reduces the force to one‑quarter"
+            ],
+            "formula": "F = G \\frac{m_{1} m_{2}}{r^{2}}",
+            "explanation": "G is constant locally."
+          },
+          {
+            "id": "ai-ffc-mxn5s3gf-6",
+            "category": "example",
+            "keyword": "Free‑fall time from a height of 5 m",
+            "definition": "Calculate the fall time with gravitational acceleration g≈9.8 m/s².",
+            "bullets": [
+              "s = ½ g t²",
+              "t = √(2s/g)",
+              "Substituting s=5 m, g=9.8 gives t≈1.0 s"
+            ],
+            "formula": "t = \\sqrt{\\frac{2h}{g}}",
+            "explanation": "The formula applies only when air resistance is negligible."
+          },
+          {
+            "id": "ai-ffc-mxn5s3gf-7",
+            "category": "concept",
+            "keyword": "Heisenberg uncertainty principle",
+            "definition": "Position and momentum cannot be simultaneously measured with arbitrary precision.",
+            "bullets": [
+              "Δx·Δp ≥ ħ/2",
+              "Uncertainty in one increases when the other is measured",
+              "Applies to microscopic particles"
+            ],
+            "explanation": "ħ is the reduced Planck constant (Planck constant divided by 2π)."
+          },
+          {
+            "id": "ai-ffc-mxn5s3gf-8",
+            "category": "summary",
+            "keyword": "Wave‑particle duality of matter",
+            "definition": "Particles also exhibit wave properties, described by the de Broglie wavelength.",
+            "bullets": [
+              "λ = h/p",
+              "Explains electron interference patterns",
+              "Confirmed by double‑slit experiments"
+            ],
+            "explanation": "h is Planck's constant, p is momentum."
+          },
+          {
+            "id": "ai-ffc-mxn5s3gf-9",
+            "category": "concept",
+            "keyword": "Basic Python syntax",
+            "definition": "How to declare variables, print output, and use fundamental data types.",
+            "bullets": [
+              "Variables are created by assignment",
+              "print() displays any object",
+              "Data types: int, float, str, bool"
+            ],
+            "explanation": "No need to declare a type beforehand."
+          },
+          {
+            "id": "ai-ffc-mxn5s3gf-10",
+            "category": "summary",
+            "keyword": "Python control structures",
+            "definition": "Basic conditional statements and loops.",
+            "bullets": [
+              "if‑elif‑else for decisions",
+              "for iterates over an iterable",
+              "while repeats while a condition is true"
+            ],
+            "explanation": "Indentation determines code blocks."
+          }
+        ],
+        "vi": [
+          {
+            "id": "ai-ffc-mxn5s3gf-1",
+            "category": "concept",
+            "keyword": "Định nghĩa tích phân xác định",
+            "definition": "Giới hạn của tổng Riemann khi số phần tử tăng vô hạn.",
+            "bullets": [
+              "Cho hàm liên tục trên [a,b]",
+              "Phân đoạn thành n đoạn rộng Δx=(b-a)/n",
+              "Chọn điểm mẫu x_i* trong mỗi đoạn"
+            ],
+            "formula": "\\int_{a}^{b} f(x)\\,dx = \\lim_{n\\to\\infty}\\sum_{i=1}^{n} f(x_i^*)\\,\\Delta x",
+            "explanation": "Nhớ rằng Δx luôn bằng (b-a)/n."
+          },
+          {
+            "id": "ai-ffc-mxn5s3gf-2",
+            "category": "formula",
+            "keyword": "Định lý Cơ bản của Giải tích",
+            "definition": "Liên hệ giữa tích phân và đạo hàm.",
+            "bullets": [
+              "∫_a^b f'(x)dx = f(b)-f(a)",
+              "Biến bài toán tính diện tích thành tính giá trị hàm"
+            ],
+            "formula": "\\int_{a}^{b} f'(x)\\,dx = f(b)-f(a)",
+            "explanation": "Áp dụng khi biết nguyên hàm của f'."
+          },
+          {
+            "id": "ai-ffc-mxn5s3gf-3",
+            "category": "concept",
+            "keyword": "Lớp và đối tượng trong OOP",
+            "definition": "Lớp là bản thiết kế, đối tượng là thực thể của lớp.",
+            "bullets": [
+              "Lớp mô tả thuộc tính và phương thức",
+              "Đối tượng có dữ liệu riêng",
+              "Một lớp tạo nhiều đối tượng"
+            ],
+            "explanation": "Đối tượng = instance của class."
+          },
+          {
+            "id": "ai-ffc-mxn5s3gf-4",
+            "category": "summary",
+            "keyword": "Các nguyên tắc OOP cốt lõi",
+            "definition": "Ba nguyên tắc chính của lập trình hướng đối tượng.",
+            "bullets": [
+              "Đóng gói (Encapsulation) bảo vệ dữ liệu",
+              "Kế thừa (Inheritance) chia sẻ thuộc tính",
+              "Đa hình (Polymorphism) cho phép giao diện chung"
+            ],
+            "explanation": "Nhớ rằng đa hình thường dùng phương thức ảo."
+          },
+          {
+            "id": "ai-ffc-mxn5s3gf-5",
+            "category": "concept",
+            "keyword": "Công thức lực hấp dẫn",
+            "definition": "Lực hút giữa hai khối lượng tùy thuộc vào khoảng cách.",
+            "bullets": [
+              "F = G·(m1·m2)/r^2",
+              "G = 6,674×10⁻¹¹ N·m²/kg²",
+              "Khoảng cách gấp đôi → lực giảm 1/4"
+            ],
+            "formula": "F = G \\frac{m_{1} m_{2}}{r^{2}}",
+            "explanation": "G luôn không đổi trong môi trường địa phương."
+          },
+          {
+            "id": "ai-ffc-mxn5s3gf-6",
+            "category": "example",
+            "keyword": "Thời gian rơi tự do từ độ cao 5m",
+            "definition": "Tính thời gian rơi khi gia tốc trọng trường g≈9,8 m/s².",
+            "bullets": [
+              "s = ½ g t²",
+              "t = √(2s/g)",
+              "Thay s=5m, g=9,8 → t≈1,0 s"
+            ],
+            "formula": "t = \\sqrt{\\frac{2h}{g}}",
+            "explanation": "Công thức chỉ áp dụng khi không có sức cản."
+          },
+          {
+            "id": "ai-ffc-mxn5s3gf-7",
+            "category": "concept",
+            "keyword": "Nguyên lý bất định Heisenberg",
+            "definition": "Không thể đo đồng thời vị trí và động lượng một cách chính xác.",
+            "bullets": [
+              "Δx·Δp ≥ ħ/2",
+              "Độ không chắc chắn tăng khi đo một trong hai",
+              "Áp dụng cho các hạt vi mô"
+            ],
+            "explanation": "ħ là hằng số Planck chia 2π."
+          },
+          {
+            "id": "ai-ffc-mxn5s3gf-8",
+            "category": "summary",
+            "keyword": "Hai mặt sóng‑hạt của vật chất",
+            "definition": "Các hạt cũng có tính chất sóng, mô tả bằng bước sóng de Broglie.",
+            "bullets": [
+              "λ = h/p",
+              "Giải thích hiện tượng giao thoa của electron",
+              "Xác nhận qua thí nghiệm khe đôi"
+            ],
+            "explanation": "h là hằng số Planck, p là động lượng."
+          },
+          {
+            "id": "ai-ffc-mxn5s3gf-9",
+            "category": "concept",
+            "keyword": "Cú pháp cơ bản Python",
+            "definition": "Cách khai báo biến, in ra màn hình và các kiểu dữ liệu cơ bản.",
+            "bullets": [
+              "Biến tạo khi gán giá trị",
+              "print() hiển thị bất kỳ đối tượng nào",
+              "Kiểu dữ liệu: int, float, str, bool"
+            ],
+            "explanation": "Không cần khai báo kiểu trước."
+          },
+          {
+            "id": "ai-ffc-mxn5s3gf-10",
+            "category": "summary",
+            "keyword": "Cấu trúc điều khiển Python",
+            "definition": "Các câu lệnh điều kiện và vòng lặp cơ bản.",
+            "bullets": [
+              "if‑elif‑else cho quyết định",
+              "for lặp qua iterable",
+              "while lặp khi điều kiện đúng"
+            ],
+            "explanation": "Indentation (thụt lề) quyết định khối lệnh."
+          }
+        ]
+      },
+      "createdAt": "2026-12-14T10:45:37.412Z",
+      "updatedAt": "2026-12-14T10:58:40.992Z"
+    }
+  ]
+}

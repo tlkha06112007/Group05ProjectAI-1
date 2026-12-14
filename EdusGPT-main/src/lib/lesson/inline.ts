@@ -43,6 +43,7 @@ const MATH_FUNCTION_WORDS = new Set([
   "curl", "grad", "div", "sqrt", "root", "frac", "binom",
   "norm", "ceil", "floor", "round", "const", "iff",
   "dx", "dy", "dz", "dt", "du", "dv", "dr", "ds", "dp", "dq", "dm", "da",
+  "displaystyle", "textstyle", "scriptstyle", "scriptscriptstyle",
   "true", "false", "null", "none",
 ]);
 
@@ -408,6 +409,13 @@ export function cleanLatex(formula: string): string {
 
   // Remove trailing bare backslash if any
   s = s.replace(/\\\s*$/, "");
+
+  // Restore missing leading backslash on LaTeX style declarations corrupted by
+  // unescaped JSON control sequences (\d, \t, \s).
+  s = s.replace(
+    /(^|[^\\])\b(displaystyle|textstyle|scriptstyle|scriptscriptstyle)\b(?=\s*(?:\\|\{|[A-Za-z0-9(]))/g,
+    "$1\\$2 ",
+  );
 
   // Protect \text{...}-like containers during Unicode -> math-command
   // replacements so text-mode characters (like `·` in `\text{N·m}`) are not
