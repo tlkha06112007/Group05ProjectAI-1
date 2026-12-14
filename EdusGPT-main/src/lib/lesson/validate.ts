@@ -236,6 +236,7 @@ export function sanitizeBlocks(raw: unknown): SlideBlock[] | undefined {
 function coerceQuizOptions(value: unknown, language?: string): QuizOption[] {
   if (!Array.isArray(value)) return [];
   let seenCorrect = false;
+  const fallbackPrefix = language === "vi" ? "Lựa chọn" : "Option";
   return value
     .filter((opt): opt is Record<string, unknown> => Boolean(opt && typeof opt === "object"))
     .map((opt, optIdx) => {

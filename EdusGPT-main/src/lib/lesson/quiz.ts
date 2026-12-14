@@ -357,6 +357,16 @@ function normalizeCjkPunctuation(text: string): string {
     .replace(/。/g, ". ");
 }
 
+function isCjkLesson(language?: string | null): boolean {
+  const code = (language ?? "").trim().toLowerCase();
+  return code === "zh-cn" || code === "zh" || code === "ja" || code === "ko";
+}
+
+function isVietnameseLesson(language?: string | null): boolean {
+  const code = (language ?? "").trim().toLowerCase();
+  return !code || code === "vi" || code.startsWith("vi-");
+}
+
 /**
  * Cleans generic quiz text: purges leaked CJK characters, normalizes whitespace,
  * and preserves Vietnamese and English technical terms (e.g. overflow, carry,

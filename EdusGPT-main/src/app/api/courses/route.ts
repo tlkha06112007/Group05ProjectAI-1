@@ -15,6 +15,7 @@ import {
   trimCourseContent,
   updateCourseMeta,
 } from "@/lib/server/course-store";
+import { cancelGenerationRun, isGenerationCancelled } from "@/lib/server/generation-cancel";
 import { coerceLesson } from "@/lib/lesson/validate";
 import { sanitizeRunLog } from "@/lib/lesson/run-log";
 import { newLessonId } from "@/lib/lesson/types";
@@ -194,6 +195,10 @@ export async function POST(request: NextRequest) {
   }
 
   if (!isValidCourseId(lesson.id)) lesson.id = newLessonId();
+  if (isGenerationCancelled(lesson.id)) {
+    await deleteDraft(lesson.id).catch(() => false);
+    return NextResponse.json({ ok: true, cancelled: true, id: lesson.id });
+  }
   if (body.title?.trim()) lesson.title = body.title.trim().slice(0, 200);
 
   await saveCourse(lesson, sanitizeRunLog(body.log) ?? undefined);
@@ -272,19 +277,28 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ error: "Thiếu id." }, { status: 400 });
   }
 
+  // Always abort any active generation stream for this id before removing files
+  // so background workers stop immediately instead of recreating the draft.
+  const cancelledActive = cancelGenerationRun(id);
   const mode = params.get("mode") || "trash";
 
   if (mode === "permanent") {
-    const removed = (await deleteCourse(id)) || (await deleteDraft(id));
-    if (!removed) {
+    const courseRemoved = await deleteCourse(id);
+    const draftRemoved = await deleteDraft(id);
+    if (!courseRemoved && !draftRemoved && !cancelledActive) {
       return NextResponse.json({ error: "Không tìm thấy bài." }, { status: 404 });
     }
-    return NextResponse.json({ ok: true, mode: "permanent", ai: await publicAiStatus() });
+    return NextResponse.json({
+      ok: true,
+      mode: cancelledActive && !courseRemoved ? "cancelled" : "permanent",
+      ai: await publicAiStatus(),
+    });
   }
 
   // Default mode: soft delete to data/temp_delete/
   const softResult = await softDeleteCourse(id);
   if (softResult.ok) {
+    await deleteDraft(id);
     return NextResponse.json({
       ok: true,
       mode: "trash",
@@ -293,10 +307,14 @@ export async function DELETE(request: NextRequest) {
     });
   }
 
-  // Fallback to deleteDraft if it was just a draft
+  // Fallback to deleteDraft if it was just a draft (or active run before first draft write)
   const draftRemoved = await deleteDraft(id);
-  if (draftRemoved) {
-    return NextResponse.json({ ok: true, mode: "draft", ai: await publicAiStatus() });
+  if (draftRemoved || cancelledActive) {
+    return NextResponse.json({
+      ok: true,
+      mode: cancelledActive ? "cancelled" : "draft",
+      ai: await publicAiStatus(),
+    });
   }
 
   return NextResponse.json({ error: "Không tìm thấy bài." }, { status: 404 });

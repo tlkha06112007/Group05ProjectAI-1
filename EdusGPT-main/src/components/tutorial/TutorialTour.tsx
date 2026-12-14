@@ -40,7 +40,60 @@ export function TutorialTour() {
   const [targetRect, setTargetRect] = useState<ElementRect | null>(null);
   const [windowSize, setWindowSize] = useState({ width: 1200, height: 800 });
   const [elementFound, setElementFound] = useState(false);
-  const retryTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const isAligningRef = useRef(false);
+
+  // Lock page scrolling completely while the tutorial tour is active so the
+  // spotlight box stays firmly anchored to the highlighted target.
+  useEffect(() => {
+    if (!isTourActive) return;
+
+    let active = true;
+    const html = document.documentElement;
+    const body = document.body;
+    const scrollbarWidth = Math.max(0, window.innerWidth - html.clientWidth);
+
+    const applyLock = () => {
+      if (!active || isAligningRef.current) return;
+      html.style.overflow = "hidden";
+      body.style.overflow = "hidden";
+      if (scrollbarWidth > 0) {
+        body.style.paddingRight = `${scrollbarWidth}px`;
+      }
+    };
+
+    applyLock();
+    // Re-apply on the next animation frame in case closing the nav drawer
+    // resets body.style.overflow on the same tick as startTour().
+    const raf = requestAnimationFrame(applyLock);
+
+    const blockScroll = (e: Event) => {
+      const card = cardRef.current;
+      if (
+        card &&
+        e.target instanceof Node &&
+        card.contains(e.target) &&
+        card.scrollHeight > card.clientHeight
+      ) {
+        return;
+      }
+      e.preventDefault();
+    };
+
+    window.addEventListener("wheel", blockScroll, { passive: false });
+    window.addEventListener("touchmove", blockScroll, { passive: false });
+
+    return () => {
+      active = false;
+      cancelAnimationFrame(raf);
+      window.removeEventListener("wheel", blockScroll);
+      window.removeEventListener("touchmove", blockScroll);
+      html.style.overflow = "";
+      html.style.scrollBehavior = "";
+      body.style.overflow = "";
+      body.style.paddingRight = "";
+    };
+  }, [isTourActive]);
 
   // Track window resize
   useEffect(() => {
@@ -55,7 +108,7 @@ export function TutorialTour() {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  // Keyboard navigation: Escape to exit, ArrowRight to next, ArrowLeft to prev
+  // Keyboard navigation & block scroll keys while tour is active
   useEffect(() => {
     if (!isTourActive) return;
 
@@ -69,6 +122,16 @@ export function TutorialTour() {
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
         prevStep();
+      } else if (
+        e.key === "ArrowUp" ||
+        e.key === "ArrowDown" ||
+        e.key === "PageUp" ||
+        e.key === "PageDown" ||
+        e.key === "Home" ||
+        e.key === "End" ||
+        e.key === " "
+      ) {
+        e.preventDefault();
       }
     }
 
@@ -76,7 +139,9 @@ export function TutorialTour() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isTourActive, endTour, nextStep, prevStep]);
 
-  // Find target element with retries (DOM may take a moment to mount on route change)
+  // Find target element, ensure it is genuinely positioned in the visible
+  // viewport (even after Next.js scroll-to-top or async layout shifts), and
+  // lock scroll on the exact spot.
   const locateTarget = useCallback(() => {
     if (!isTourActive || !currentStep.targetSelector) {
       setTargetRect(null);
@@ -84,29 +149,63 @@ export function TutorialTour() {
       return;
     }
 
+    // Wait until route navigation has actually landed on this step's page
+    if (currentStep.route && pathname !== currentStep.route) {
+      setTargetRect(null);
+      setElementFound(false);
+      return;
+    }
+
     const el = document.querySelector(currentStep.targetSelector);
     if (el) {
-      const rect = el.getBoundingClientRect();
+      let rect = el.getBoundingClientRect();
       // If element is hidden or has 0 dimensions, retry
       if (rect.width > 0 && rect.height > 0) {
-        setTargetRect({
+        const vh = window.innerHeight;
+        const isTall = rect.height > vh - 160;
+        const needsAlign = isTall
+          ? rect.top < 72 || rect.top > 160
+          : rect.top < 84 || rect.bottom > vh - 84;
+
+        if (needsAlign) {
+          const html = document.documentElement;
+          const body = document.body;
+          const desiredTop = isTall
+            ? Math.max(0, window.scrollY + rect.top - 88)
+            : Math.max(0, window.scrollY + rect.top - Math.round((vh - rect.height) / 2));
+
+          if (Math.abs(window.scrollY - desiredTop) > 2) {
+            isAligningRef.current = true;
+            html.style.overflow = "";
+            body.style.overflow = "";
+            // Override `scroll-behavior: smooth` on html so the jump finishes
+            // synchronously before scroll is re-locked.
+            html.style.scrollBehavior = "auto";
+            window.scrollTo(0, desiredTop);
+            html.style.scrollBehavior = "";
+            html.style.overflow = "hidden";
+            body.style.overflow = "hidden";
+            isAligningRef.current = false;
+            rect = el.getBoundingClientRect();
+          }
+        }
+
+        const nextRect: ElementRect = {
           top: rect.top,
           left: rect.left,
           width: rect.width,
           height: rect.height,
-        });
+        };
+        setTargetRect((prev) =>
+          prev &&
+            Math.abs(prev.top - nextRect.top) < 1 &&
+            Math.abs(prev.left - nextRect.left) < 1 &&
+            Math.abs(prev.width - nextRect.width) < 1 &&
+            Math.abs(prev.height - nextRect.height) < 1
+            ? prev
+            : nextRect,
+        );
         setElementFound(true);
-
-        // Scroll into view if outside viewport with safe margin
-        const isOffscreen =
-          rect.top < 80 ||
-          rect.bottom > window.innerHeight - 80 ||
-          rect.left < 20 ||
-          rect.right > window.innerWidth - 20;
-
-        if (isOffscreen) {
-          el.scrollIntoView({ behavior: "smooth", block: "center" });
-        }
         return;
       }
     }
@@ -114,9 +213,9 @@ export function TutorialTour() {
     // Element not found yet, set null and keep retrying
     setTargetRect(null);
     setElementFound(false);
-  }, [isTourActive, currentStep.targetSelector]);
+  }, [isTourActive, currentStep.route, currentStep.targetSelector, pathname]);
 
-  // Retry locating when step, route, or active status changes
+  // Retry locating when step, route, window size, or layout shifts occur
   useEffect(() => {
     if (!isTourActive) {
       setTargetRect(null);
@@ -126,26 +225,43 @@ export function TutorialTour() {
 
     locateTarget();
 
-    // Set polling retries to handle animations, route changes, or dynamic components
+    // Poll through route transitions & async hydration/data loads
     let attempts = 0;
     const interval = setInterval(() => {
       attempts++;
       locateTarget();
-      if (attempts >= 8) {
+      if (attempts >= 15) {
         clearInterval(interval);
       }
-    }, 150);
+    }, 120);
 
-    return () => clearInterval(interval);
-  }, [isTourActive, currentStepIndex, pathname, locateTarget]);
+    // Re-align if async content (e.g. voices, courses, health status) changes
+    // document height or if Next.js resets scroll position after navigation.
+    const onScrollOrLayout = () => {
+      if (!isAligningRef.current) locateTarget();
+    };
+    window.addEventListener("scroll", onScrollOrLayout, { passive: true });
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(onScrollOrLayout);
+      ro.observe(document.body);
+    }
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("scroll", onScrollOrLayout);
+      ro?.disconnect();
+    };
+  }, [isTourActive, currentStepIndex, pathname, windowSize, locateTarget]);
 
   if (!isTourActive) return null;
 
   const isVi = lang === "vi";
-  const progressPercent = Math.round(((currentStepIndex + 1) / totalSteps) * 100);
 
-  // Compute Card placement (smart positioning)
-  let cardTop = "50%";
+  // Compute Card placement (smart positioning without clipping or overlapping target)
+  let cardTop: string | undefined = "50%";
+  let cardBottom: string | undefined = undefined;
   let cardLeft = "50%";
   let cardTransform = "translate(-50%, -50%)";
   let pointerTop = 0;
@@ -156,43 +272,47 @@ export function TutorialTour() {
     const pad = 10;
     const spotlightTop = targetRect.top - pad;
     const spotlightBottom = targetRect.top + targetRect.height + pad;
-    const spotlightCenterY = targetRect.top + targetRect.height / 2;
     const spotlightCenterX = targetRect.left + targetRect.width / 2;
+    const spotlightVisible =
+      spotlightTop >= 0 && spotlightBottom <= windowSize.height;
 
     const spaceAbove = spotlightTop;
     const spaceBelow = windowSize.height - spotlightBottom;
 
-    const cardEstimatedHeight = 290;
-    const cardEstimatedWidth = Math.min(440, windowSize.width - 32);
+    const cardMinClearance = 340;
+    const cardEstimatedWidth = Math.min(460, windowSize.width - 32);
 
     // Clamp horizontal position so tooltip stays within screen
-    let clampedLeft = Math.max(
-      20,
+    const clampedLeft = Math.max(
+      16,
       Math.min(
         spotlightCenterX - cardEstimatedWidth / 2,
-        windowSize.width - cardEstimatedWidth - 20
+        windowSize.width - cardEstimatedWidth - 16
       )
     );
 
-    if (spaceBelow >= cardEstimatedHeight + 30) {
+    if (spotlightVisible && spaceBelow >= cardMinClearance) {
       // Place card below target
-      cardTop = `${Math.min(spotlightBottom + 26, windowSize.height - cardEstimatedHeight - 20)}px`;
+      cardTop = `${Math.max(16, Math.min(spotlightBottom + 36, windowSize.height - cardMinClearance))}px`;
+      cardBottom = undefined;
       cardLeft = `${clampedLeft}px`;
       cardTransform = "none";
       pointerDirection = "up";
-      pointerTop = spotlightBottom + 4;
+      pointerTop = spotlightBottom + 6;
       pointerLeft = Math.max(24, Math.min(spotlightCenterX, windowSize.width - 40));
-    } else if (spaceAbove >= cardEstimatedHeight + 30) {
-      // Place card above target
-      cardTop = `${Math.max(20, spotlightTop - cardEstimatedHeight - 26)}px`;
+    } else if (spotlightVisible && spaceAbove >= cardMinClearance) {
+      // Anchor card by `bottom` so taller cards never overlap the spotlighted element
+      cardTop = undefined;
+      cardBottom = `${Math.max(16, windowSize.height - spotlightTop + 38)}px`;
       cardLeft = `${clampedLeft}px`;
       cardTransform = "none";
       pointerDirection = "down";
-      pointerTop = spotlightTop - 34;
+      pointerTop = spotlightTop - 32;
       pointerLeft = Math.max(24, Math.min(spotlightCenterX, windowSize.width - 40));
     } else {
       // Fallback: Center on screen
       cardTop = "50%";
+      cardBottom = undefined;
       cardLeft = "50%";
       cardTransform = "translate(-50%, -50%)";
       pointerDirection = "center";
@@ -210,7 +330,7 @@ export function TutorialTour() {
             width: targetRect.width + 16,
             height: targetRect.height + 16,
           }}
-          className="fixed z-[9998] rounded-2xl pointer-events-none transition-all duration-300 ease-out border-2 border-amber-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.75),0_0_35px_rgba(251,191,36,0.5)] ring-4 ring-amber-400/35"
+          className="fixed z-[9998] rounded-2xl pointer-events-none transition-all duration-200 ease-out border-2 border-amber-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.75),0_0_35px_rgba(251,191,36,0.5)] ring-4 ring-amber-400/35"
         >
           {/* Pulsing Corner Brackets */}
           <div className="absolute -top-1.5 -left-1.5 h-3.5 w-3.5 border-t-2 border-l-2 border-amber-300 rounded-tl" />
@@ -256,8 +376,10 @@ export function TutorialTour() {
 
       {/* Interactive Tooltip Card */}
       <div
+        ref={cardRef}
         style={{
           top: cardTop,
+          bottom: cardBottom,
           left: cardLeft,
           transform: cardTransform,
           maxWidth: currentStep.previewImage ? "640px" : "460px",
@@ -302,11 +424,10 @@ export function TutorialTour() {
               key={i}
               type="button"
               onClick={() => goToStep(i)}
-              className={`h-1.5 flex-1 rounded-full transition-all ${
-                i <= currentStepIndex
-                  ? "bg-gradient-to-r from-amber-400 to-orange-400 shadow-xs shadow-amber-400/50"
-                  : "bg-ink-800 hover:bg-ink-700"
-              }`}
+              className={`h-1.5 flex-1 rounded-full transition-all ${i <= currentStepIndex
+                ? "bg-gradient-to-r from-amber-400 to-orange-400 shadow-xs shadow-amber-400/50"
+                : "bg-ink-800 hover:bg-ink-700"
+                }`}
               title={`${isVi ? "Bước" : "Step"} ${i + 1}`}
             />
           ))}
@@ -396,8 +517,8 @@ export function TutorialTour() {
                     ? "Bắt đầu trải nghiệm 🎉"
                     : "Get Started 🎉"
                   : isVi
-                  ? "Tiếp theo"
-                  : "Next"}
+                    ? "Tiếp theo"
+                    : "Next"}
               </span>
               {currentStepIndex === totalSteps - 1 ? (
                 <CheckCircle2 className="h-4 w-4" />

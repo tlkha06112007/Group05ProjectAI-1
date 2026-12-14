@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
 import { ensureGsap } from "@/lib/gsap";
 import type { Timebase } from "@/hooks/useTimebase";
-import { sceneIndexAt, sceneKindLabel, defaultSlideLayout, type Lesson, type SlideLayout } from "@/lib/lesson/types";
+import { sceneIndexAt, sceneKindLabel, lessonUiLang, defaultSlideLayout, type Lesson, type SlideLayout } from "@/lib/lesson/types";
 import { motionFor } from "@/lib/lesson/motion";
 import { quizHold } from "@/lib/lesson/quiz";
 import { mindmapFreshFrom } from "@/lib/lesson/mindmap";
@@ -612,6 +612,8 @@ export function GsapSlideStage({
       >
         {lesson.scenes.map((scene, index) => {
           const KickerIcon = slideIcon(scene.icon);
+          const slideLang = lessonUiLang(lesson.language, lang);
+          const slideCopy = COPY[slideLang];
 
           const hasFigure = Boolean(
             scene.formula ||
@@ -725,19 +727,19 @@ export function GsapSlideStage({
                   />
                 </div>
               ) : scene.formula ? (
-                <FigureZoom label={t.zoomFormula}>
+                <FigureZoom label={slideCopy.zoomFormula}>
                   <SceneFormula formula={scene.formula} />
                 </FigureZoom>
               ) : scene.table ? (
                 <SceneTable table={scene.table} />
               ) : scene.data && scene.data.length > 0 ? (
-                <SceneDataChart data={scene.data} title={t.stageDataTitle} />
+                <SceneDataChart data={scene.data} title={slideCopy.stageDataTitle} />
               ) : scene.graph ? (
-                <FigureZoom label={`${t.zoom} ${scene.graph.title ?? t.zoomGraph}`}>
+                <FigureZoom label={`${slideCopy.zoom} ${scene.graph.title ?? slideCopy.zoomGraph}`}>
                   <FunctionGraph graph={scene.graph} />
                 </FigureZoom>
               ) : scene.mindmap ? (
-                <FigureZoom label={`${t.zoom} ${t.zoomMindmap}`}>
+                <FigureZoom label={`${slideCopy.zoom} ${slideCopy.zoomMindmap}`}>
                   <MindMap
                     branches={scene.mindmap.branches}
                     freshFrom={mindmapFreshFrom(lesson, scene.id)}
@@ -776,7 +778,7 @@ export function GsapSlideStage({
                   {KickerIcon ? (
                     <KickerIcon className="scene-kicker-icon" aria-hidden="true" />
                   ) : null}
-                  {sceneKindLabel(scene.kind, lang)}
+                  {sceneKindLabel(scene.kind, slideLang)}
                 </span>
                 <h3 className="scene-title mt-[2%] text-balance font-bold tracking-tight">
                   <InlineText text={scene.title} />

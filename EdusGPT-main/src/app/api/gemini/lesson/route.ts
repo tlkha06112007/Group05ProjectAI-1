@@ -37,7 +37,19 @@ import {
   sliceForScene,
 } from "@/lib/lesson/reference-skim";
 import { clientKey, rateLimit, rejectRemote } from "@/lib/server/guard";
-import { saveCourse, saveDraft } from "@/lib/server/course-store";
+import { deleteDraft, saveCourse, saveDraft } from "@/lib/server/course-store";
+import {
+  isGenerationCancelled,
+  registerGenerationRun,
+  unregisterGenerationRun,
+} from "@/lib/server/generation-cancel";
+
+class CancelledRunError extends Error {
+  constructor() {
+    super("Lesson generation cancelled");
+    this.name = "CancelledRunError";
+  }
+}
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -89,6 +101,8 @@ export interface StreamEvent {
    * route to the classroom session immediately — the scenes stream there.
    */
   lessonId?: string;
+  /** Resolved target output language for the lesson (e.g. "vi", "en"). */
+  language?: string;
   /**
    * Zero-based position of `scene` in the deck. Batches finish out of order
    * (each scene event is sent the moment its own call lands), so the client
@@ -588,7 +602,29 @@ function learningPlanRules(sceneCount: number, quizPlan?: QuizAllocationPlan): s
  * then the closing ones — because the response schema subset cannot nest
  * arrays, so position is the contract the splitter relies on.
  */
-const BANK_SYSTEM = `Bạn là giáo viên soạn câu hỏi tự kiểm tra cho một bài giảng đã viết xong.
+function quizLanguageRule(language: string): string {
+  const code = language.trim().toLowerCase();
+  if (code === "vi" || code.startsWith("vi-")) {
+    return [
+      "- Toàn bộ câu hỏi (question), các lựa chọn đáp án (options) và lời giải (explanation) PHẢI viết bằng tiếng Việt chuẩn.",
+      "- Chỉ được phép giữ nguyên thuật ngữ tiếng Anh chuyên ngành tin học (ví dụ: overflow, carry, register, signed, unsigned, bit).",
+      "- TUYỆT ĐỐI KHÔNG sử dụng bất kỳ ký tự tiếng Trung (汉字 / CJK) hay ngôn ngữ nào khác trong cả câu hỏi lẫn các đáp án A, B, C, D.",
+    ].join("\n   ");
+  }
+  if (code === "en" || code.startsWith("en-")) {
+    return [
+      "- Write ALL questions (question), answer choices (options A, B, C, D), and explanations (explanation) in 100% pure, natural English.",
+      "- NEVER mix in Vietnamese, Chinese (汉字 / CJK), or any other language anywhere in the question, options, or explanation.",
+    ].join("\n   ");
+  }
+  if (code === "zh-cn" || code === "zh" || code === "ja" || code === "ko") {
+    return `- Write ALL questions (question), answer choices (options), and explanations (explanation) strictly in "${language}". Do not mix in Vietnamese.`;
+  }
+  return `- Write ALL questions (question), answer choices (options), and explanations (explanation) strictly in "${language}". NEVER use Vietnamese or Chinese (汉字 / CJK) characters.`;
+}
+
+function bankSystem(language: string): string {
+  return `Bạn là giáo viên soạn câu hỏi tự kiểm tra cho một bài giảng đã viết xong.
 
 Bạn nhận được bối cảnh bài học và danh sách cảnh theo đúng thứ tự học. Câu hỏi phải bám đúng nội dung các cảnh — người học vừa học phần đó và sẽ tự trả lời ngay, không tra cứu gì thêm.
 
@@ -598,11 +634,8 @@ Bạn nhận được bối cảnh bài học và danh sách cảnh theo đúng 
 3. Giải thích ngắn (1-2 câu) vì sao đáp án đúng hoặc sai, giọng thân thiện như đang chữa bài.
 4. Câu hỏi kiểm tra HIỂU, không hỏi vẹt số liệu hay chi tiết vụn.
 5. Trả về MỘT danh sách phẳng: câu quiz chặng trước (mỗi chặng đúng số câu được yêu cầu, liền nhau), rồi đến câu tổng kết.
-6. QUY TẮC NGÔN NGỮ BẮT BUỘC:
-   - Toàn bộ câu hỏi (question), các lựa chọn đáp án (options) và lời giải (explanation) PHẢI viết ĐÚNG theo ngôn ngữ của bài giảng:
-     + Nếu bài giảng bằng tiếng Anh: viết hoàn toàn bằng tiếng Anh tự nhiên, chuẩn xác.
-     + Nếu bài giảng bằng tiếng Việt: viết bằng tiếng Việt chuẩn, giữ nguyên thuật ngữ tiếng Anh chuyên ngành khi cần (ví dụ: overflow, carry, register, signed, unsigned, bit).
-   - Trừ khi bài giảng dạy chính ngôn ngữ đó, TUYỆT ĐỐI KHÔNG sử dụng bất kỳ ký tự tiếng Trung (汉字 / CJK) nào trong cả câu hỏi, các đáp án A, B, C, D lẫn lời giải!
+6. QUY TẮC NGÔN NGỮ BẮT BUỘC (Ngôn ngữ bài giảng: "${language}"):
+   ${quizLanguageRule(language)}
 7. CÔNG THỨC TOÁN, LÝ, HÓA, BIỂU THỨC: BẮT BUỘC định dạng chuẩn LaTeX và LUÔN bao quanh bằng ký hiệu $ (inline) hoặc $$ (display) trong cả câu hỏi, các phương án lựa chọn và phần giải thích.
    - Ví dụ chuẩn: "$f(x) = x^2$", "$f'(a)$", "$\\lim_{h \\to 0} \\frac{(a+h)^2 - a^2}{h}$", "$\\sqrt{x}$", "$e^{a}$", "$x = 3$", "$\\frac{1}{4}$".
    - Tuyệt đối KHÔNG viết công thức cẩu thả dạng "lim_{h→0} ( (a+h)^2 - a^2 ) / h" hay "x^2" trần trụi không có dấu $.
@@ -611,6 +644,7 @@ Bạn nhận được bối cảnh bài học và danh sách cảnh theo đúng 
 - 4-6 nhánh, mỗi nhánh là một phần chính của bài, theo thứ tự học.
 - Nhãn nhánh ngắn 2-5 từ; mỗi nhánh 2-4 gạch đầu dòng dưới 60 ký tự.
 - Cả sơ đồ phải kể được cả bài khi nhìn vào.`;
+}
 
 const bankSchema: Record<string, unknown> = {
   type: "object",
@@ -662,6 +696,7 @@ function bankPrompt(
   checkpointCount: number,
   finalTarget: number,
   checkpointSize: number = 3,
+  language: string = "vi",
 ): string {
   const compact = scenes.length > 20;
   const maxBullets = compact ? 2 : 3;
@@ -712,7 +747,7 @@ function bankPrompt(
     "",
     "# Yêu cầu cho lượt này",
     `${checkpointRules}- ${finalTarget} câu tiếp theo là quiz TỔNG KẾT, trải đều cả bài.`,
-    "- QUY TẮC NGÔN NGỮ BẮT BUỘC: Toàn bộ câu hỏi (question), các lựa chọn đáp án (options) và lời giải (explanation) PHẢI viết đúng theo ngôn ngữ của bài giảng (bài tiếng Anh viết hoàn toàn bằng tiếng Anh; bài tiếng Việt viết tiếng Việt chuẩn và giữ thuật ngữ tiếng Anh chuyên ngành khi cần). Trừ khi bài giảng dạy chính ngôn ngữ đó, TUYỆT ĐỐI KHÔNG để lọt ký tự tiếng Trung (汉字 / CJK) vào câu hỏi, đáp án A, B, C, D hay lời giải.",
+    `- QUY TẮC NGÔN NGỮ BẮT BUỘC (Ngôn ngữ: "${language}"):\n   ${quizLanguageRule(language)}`,
     "- Sơ đồ: 4-6 nhánh phủ cả bài theo thứ tự học, nhãn 2-5 từ, mỗi nhánh 2-4 gạch đầu dòng ngắn.",
   ].join("\n");
 }
@@ -967,8 +1002,16 @@ function pictureFromTitle(title: string): string {
 }
 
 /** The system prompt for one scene, with the picture mode folded in. */
-function sceneSystem(withImages: boolean, kind?: string, isMathGraph = false): string {
+function sceneSystem(
+  withImages: boolean,
+  kind?: string,
+  isMathGraph = false,
+  language = "vi",
+): string {
   let prompt = SCENE_SYSTEM + REFERENCE_RULES;
+  if (kind === "quiz") {
+    prompt += `\n\n# QUY TẮC NGÔN NGỮ BẮT BUỘC CHO QUIZ (Ngôn ngữ: "${language}")\n   ${quizLanguageRule(language)}`;
+  }
   if (kind === "example") prompt += SOLUTION_RULES;
   if (isMathGraph) prompt += GRAPH_RULES;
   prompt += POINTER_RULES;
@@ -1011,8 +1054,10 @@ interface Outline {
 function ensureClosingScenes(
   scenes: Array<Record<string, unknown>>,
   duration: number,
+  language = "vi",
   includeQuiz = true,
 ): void {
+  const isVi = language.trim().toLowerCase() === "vi" || language.trim().toLowerCase().startsWith("vi-");
   const has = (kind: string) => scenes.some((scene) => scene.kind === kind);
 
   if (!includeQuiz) {
@@ -1028,70 +1073,135 @@ function ensureClosingScenes(
   );
 
   if (includeQuiz && !hasQuiz) {
-    scenes.push({
-      kind: "quiz",
-      accent: "gold",
-      title: "Kiểm tra lại xem bạn đã hiểu chưa",
-      subtitle: "Chọn đáp án đúng về nội dung vừa học.",
-      bullets: [
-        "Đọc lại tóm tắt ở slide trước nếu chưa nhớ.",
-        "Chọn một đáp án, bạn sẽ được giải thích ngay.",
-      ],
-      narration:
-        "Mình cùng kiểm tra lại xem bạn đã nắm được chưa. " +
-        "Đọc câu hỏi và chọn đáp án mình nghĩ là đúng. Chọn sai cũng không sao, mình sẽ giải thích lại ngay tại đây, " +
-        "và đó là cách nhanh nhất để biết mình cần xem lại phần nào.",
-      duration,
-      quiz: {
-        question: "Bạn đã nắm được nội dung chính của bài học này chưa?",
-        options: [
-          {
-            text: "Rồi, mình hiểu và tự giải thích lại được cho bạn nghe",
-            isCorrect: true,
-            explanation: "Đó là đúng. Tự kể lại bằng lời mình mới thật sự nắm.",
+    scenes.push(
+      isVi
+        ? {
+            kind: "quiz",
+            accent: "gold",
+            title: "Kiểm tra lại xem bạn đã hiểu chưa",
+            subtitle: "Chọn đáp án đúng về nội dung vừa học.",
+            bullets: [
+              "Đọc lại tóm tắt ở slide trước nếu chưa nhớ.",
+              "Chọn một đáp án, bạn sẽ được giải thích ngay.",
+            ],
+            narration:
+              "Mình cùng kiểm tra lại xem bạn đã nắm được chưa. " +
+              "Đọc câu hỏi và chọn đáp án mình nghĩ là đúng. Chọn sai cũng không sao, mình sẽ giải thích lại ngay tại đây, " +
+              "và đó là cách nhanh nhất để biết mình cần xem lại phần nào.",
+            duration,
+            quiz: {
+              question: "Bạn đã nắm được nội dung chính của bài học này chưa?",
+              options: [
+                {
+                  text: "Rồi, mình hiểu và tự giải thích lại được cho bạn nghe",
+                  isCorrect: true,
+                  explanation: "Đó là đúng. Tự kể lại bằng lời mình mới thật sự nắm.",
+                },
+                {
+                  text: "Mình hiểu phần đầu, phần sau hơi mơ hồ",
+                  isCorrect: false,
+                  explanation:
+                    "Không sao. Xem lại phần cuối, đó là phần hay quên nhất.",
+                },
+                {
+                  text: "Chưa, mình thấy hơi nhiều thông tin",
+                  isCorrect: false,
+                  explanation:
+                    "Bài dài là chủ ý. Xem lại dàn ý theo thứ tự, từng phần một sẽ dễ hơn.",
+                },
+                {
+                  text: "Chưa, mình muốn xem ví dụ thực tế thêm",
+                  isCorrect: false,
+                  explanation:
+                    "Phần ví dụ gần cuối bài. Đọc nó sẽ giúp bạn thấy bài học dùng được thế nào.",
+                },
+              ],
+            },
+          }
+        : {
+            kind: "quiz",
+            accent: "gold",
+            title: "Quick Check: Review What You Learned",
+            subtitle: "Choose the best answer based on the lesson.",
+            bullets: [
+              "Revisit the summary on the previous slide if needed.",
+              "Select an option to see an immediate explanation.",
+            ],
+            narration:
+              "Let us take a moment to check your understanding of the lesson. " +
+              "Read the question and pick the option you think is right. Even if you miss it, " +
+              "you will get an immediate explanation so you know exactly what to review.",
+            duration,
+            quiz: {
+              question: "How well can you explain the main takeaway of this lesson?",
+              options: [
+                {
+                  text: "I understand the core concepts and can explain them in my own words",
+                  isCorrect: true,
+                  explanation: "Correct! Being able to teach or restate the idea in your own words shows true understanding.",
+                },
+                {
+                  text: "I followed the introduction, but the later sections are still unclear",
+                  isCorrect: false,
+                  explanation:
+                    "That is okay. Review the later slides in the deck where the main examples are worked through.",
+                },
+                {
+                  text: "There was a lot of information and I need a quick recap",
+                  isCorrect: false,
+                  explanation:
+                    "Try reviewing the summary mind map slide to see how each section connects.",
+                },
+                {
+                  text: "I would like to walk through another practical example",
+                  isCorrect: false,
+                  explanation:
+                    "Revisit the worked example slides near the middle of the lesson to reinforce the steps.",
+                },
+              ],
+            },
           },
-          {
-            text: "Mình hiểu phần đầu, phần sau hơi mơ hồ",
-            isCorrect: false,
-            explanation:
-              "Không sao. Xem lại phần cuối, đó là phần hay quên nhất.",
-          },
-          {
-            text: "Chưa, mình thấy hơi nhiều thông tin",
-            isCorrect: false,
-            explanation:
-              "Bài dài là chủ ý. Xem lại dàn ý theo thứ tự, từng phần một sẽ dễ hơn.",
-          },
-          {
-            text: "Chưa, mình muốn xem ví dụ thực tế thêm",
-            isCorrect: false,
-            explanation:
-              "Phần ví dụ gần cuối bài. Đọc nó sẽ giúp bạn thấy bài học dùng được thế nào.",
-          },
-        ],
-      },
-    });
+    );
   }
 
   if (!has("summary")) {
-    scenes.push({
-      kind: "summary",
-      accent: "brand",
-      title: "Tóm tắt và bước tiếp theo",
-      subtitle: "Điều cần nhớ và điều nên học tiếp.",
-      bullets: [
-        "Ghi lại 3 ý chính bạn nhớ được nhất từ bài hôm nay.",
-        "Làm lại phần bài tập vừa rồi không cần nhìn tài liệu.",
-        "Học tiếp phần kế tiếp để mở rộng bài này.",
-      ],
-      narration:
-        "Vậy là chúng ta đã đi hết bài hôm nay. " +
-        "Điều quan trọng nhất bạn cần mang về là ba ý vừa nêu trên slide này. " +
-        "Mình khuyên bạn thử làm lại phần bài tập mà không nhìn tài liệu, " +
-        "vì đó là cách nhanh nhất để biết phần nào còn hổng. " +
-        "Ở bài tiếp theo chúng ta sẽ đi sâu vào phần còn lại, xem lại phần này trước khi sang bài mới.",
-      duration,
-    });
+    scenes.push(
+      isVi
+        ? {
+            kind: "summary",
+            accent: "brand",
+            title: "Tóm tắt và bước tiếp theo",
+            subtitle: "Điều cần nhớ và điều nên học tiếp.",
+            bullets: [
+              "Ghi lại 3 ý chính bạn nhớ được nhất từ bài hôm nay.",
+              "Làm lại phần bài tập vừa rồi không cần nhìn tài liệu.",
+              "Học tiếp phần kế tiếp để mở rộng bài này.",
+            ],
+            narration:
+              "Vậy là chúng ta đã đi hết bài hôm nay. " +
+              "Điều quan trọng nhất bạn cần mang về là ba ý vừa nêu trên slide này. " +
+              "Mình khuyên bạn thử làm lại phần bài tập mà không nhìn tài liệu, " +
+              "vì đó là cách nhanh nhất để biết phần nào còn hổng. " +
+              "Ở bài tiếp theo chúng ta sẽ đi sâu vào phần còn lại, xem lại phần này trước khi sang bài mới.",
+            duration,
+          }
+        : {
+            kind: "summary",
+            accent: "brand",
+            title: "Summary and Next Steps",
+            subtitle: "Key takeaways and what to practice next.",
+            bullets: [
+              "Write down the three core ideas you remember from this lesson.",
+              "Try solving the practice questions again without looking at your notes.",
+              "Move on to the next lesson once these foundations feel solid.",
+            ],
+            narration:
+              "That brings us to the end of today's lesson. " +
+              "The most important thing to take away is the three core points shown on this slide. " +
+              "Try reworking the practice questions from memory to spot anything that still feels shaky before moving forward.",
+            duration,
+          },
+    );
   }
 
   // The recap is the last thing a student sees, and the model does not reliably
@@ -1444,6 +1554,12 @@ export async function POST(request: NextRequest) {
       // lands; the `plannedTotal > 0` guard keeps an outline-stage failure
       // from writing a draft for a deck that has no shape yet.
       let lessonId = "";
+      let runAbort: AbortController | null = null;
+      const isCancelled = () =>
+        Boolean(runAbort?.signal.aborted) || (lessonId ? isGenerationCancelled(lessonId) : false);
+      const assertNotCancelled = () => {
+        if (isCancelled()) throw new CancelledRunError();
+      };
       let draftTitle = "";
       let draftSubject = "";
       let plannedTotal = 0;
@@ -1455,6 +1571,7 @@ export async function POST(request: NextRequest) {
         // already has a stable identity: the library draft card, every scene
         // event and the final lesson all share it.
         lessonId = newLessonId();
+        runAbort = registerGenerationRun(lessonId);
         send({
           type: "stage",
           stage: "outline",
@@ -1481,6 +1598,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
               ? Math.min(3072, 1024 + sceneCount * 36)
               : Math.min(8192, 1024 + sceneCount * 48),
             totalTimeoutMs: Math.min(480_000, 180_000 + sceneCount * 12_000),
+            signal: runAbort?.signal,
             validate: (data) => {
               const scenes = (data as Outline).scenes ?? [];
               if (scenes.length > 0 && scenes.every((scene) => !scene.goal?.trim())) {
@@ -1494,6 +1612,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         try {
           outlineResult = await runOutline(false);
         } catch (error) {
+          assertNotCancelled();
           const msg = error instanceof Error ? error.message : String(error);
           const tooBig =
             /too large|tokens per minute|\b[IT]PM\b|reduce your message size/i.test(msg);
@@ -1510,6 +1629,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
             throw error;
           }
         }
+        assertNotCancelled();
         const outline = outlineResult.data;
 
         const planned = (outline.scenes ?? []).slice(0, sceneCount);
@@ -1526,6 +1646,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
           model: outlineResult.model,
           elapsedMs: Date.now() - outlineStart,
           lessonId,
+          language,
           // Hand the outline over now so the browser can show it within seconds.
           outline: {
             title: outline.title ?? topic,
@@ -1552,8 +1673,9 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         // Declared before writeDraft because its body reads this array.
         const scenes: Array<Record<string, unknown>> = [];
         const chosenVoice = pickVoice(body.voice, topic, language);
-        const writeDraft = (message: string, error?: string) =>
-          saveDraft({
+        const writeDraft = (message: string, error?: string) => {
+          if (isCancelled()) return Promise.resolve();
+          return saveDraft({
             id: lessonId,
             title: draftTitle,
             subject: draftSubject,
@@ -1563,10 +1685,12 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
             updatedAt: new Date().toISOString(),
             scenes: scenes.filter((scene) => scene != null),
             voice: chosenVoice,
+            language,
             error,
           }).catch(() => {
             // A draft is a courtesy, not the lesson: never fail the run over it.
           });
+        };
         await writeDraft(`Dàn ý xong: ${planned.length} cảnh. Bắt đầu viết chi tiết…`);
 
         // ---------- stage 2: one call per scene, streamed as it lands ----------
@@ -1645,8 +1769,8 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
             /(đồ thị|hàm số|tiệm cận|\bcurve\b|\bgraph\b)/i.test(`${plannedScene.goal ?? ""} ${sceneTitle}`);
 
           const system = compact
-            ? sceneSystem(useImages, kind, isMathGraph)
-            : sceneSystem(useImages, kind, isMathGraph) + style.rules + iconRules(iconNames);
+            ? sceneSystem(useImages, kind, isMathGraph, language)
+            : sceneSystem(useImages, kind, isMathGraph, language) + style.rules + iconRules(iconNames);
 
           const sceneRequest = {
             model: modelOverride,
@@ -1763,6 +1887,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
               // writing. Measured scene runs on the CLI provider: 17s, 30s, 41s —
               // and those were six-at-a-time batches competing for the machine.
               totalTimeoutMs: timeoutMs,
+              signal: runAbort?.signal,
             });
 
           // A thrown call gets a second, longer attempt before the fallback.
@@ -1776,6 +1901,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
           // `generateJson`, so this only covers the call that never came back.
           const detail = await writeOnce(SCENE_TIMEOUT_MS)
             .catch(() => {
+              assertNotCancelled();
               retried = true;
               send({
                 type: "stage",
@@ -1795,6 +1921,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
              * only reached by an error that says the request did not fit.
              */
             .catch(async (error: unknown) => {
+              assertNotCancelled();
               const message = error instanceof Error ? error.message : String(error);
               const tooBig =
                 /too large|tokens per minute|\bTPM\b|reduce your message size/i.test(message);
@@ -1833,6 +1960,9 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
               return result;
             })
             .catch((error: unknown) => {
+              if (error instanceof CancelledRunError || isCancelled()) {
+                throw new CancelledRunError();
+              }
               const reason = error instanceof Error ? error.message : String(error);
               fallbackReasons.push(reason);
             // One bad scene must not sink the lesson: keep the outline's shape
@@ -1922,6 +2052,30 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         };
 
         const reportScene = (index: number, result: Record<string, unknown>) => {
+          if (isCancelled()) return;
+          if (result.kind === "quiz" && result.quiz && typeof result.quiz === "object") {
+            const quizObj = result.quiz as {
+              question?: string;
+              options?: QuizOption[];
+              questions?: QuizQuestion[];
+            };
+            if (typeof quizObj.question === "string") {
+              quizObj.question = cleanQuizQuestion(quizObj.question, undefined, language);
+            }
+            if (Array.isArray(quizObj.options)) {
+              quizObj.options = quizObj.options.map((opt, optIdx) => {
+                const cleanText = cleanQuizOptionText(opt.text, optIdx, language);
+                return {
+                  ...opt,
+                  text: cleanText,
+                  explanation: cleanQuizExplanation(opt.explanation, opt.isCorrect, cleanText, language),
+                };
+              });
+            }
+            if (Array.isArray(quizObj.questions)) {
+              quizObj.questions = sanitizeQuizQuestions(quizObj.questions, language);
+            }
+          }
           if (!useImages) {
             stripImagesFromScene(result);
           }
@@ -1946,6 +2100,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         // Scene 0 is written first and reported immediately so the student
         // lands straight into the first slide and its voice-over without waiting.
         if (planned.length > 0) {
+          assertNotCancelled();
           send({
             type: "stage",
             stage: "scene",
@@ -1953,6 +2108,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
             progress: 25,
           });
           const first = await writeScene(0);
+          assertNotCancelled();
           reportScene(0, first);
         }
 
@@ -1962,7 +2118,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         let nextSceneIndex = 1;
 
         const runWorker = async () => {
-          while (nextSceneIndex < planned.length) {
+          while (!isCancelled() && nextSceneIndex < planned.length) {
             const index = nextSceneIndex++;
             send({
               type: "stage",
@@ -1971,6 +2127,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
               progress: Math.round(25 + (draftDone / planned.length) * 70),
             });
             const result = await writeScene(index);
+            assertNotCancelled();
             reportScene(index, result);
           }
         };
@@ -1980,6 +2137,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
           () => runWorker(),
         );
         await Promise.all(workers);
+        assertNotCancelled();
 
         // ---------- enforce the shape, whatever the outline said ----------
         // The prompt asks for an opener, a quiz and a summary, and usually gets
@@ -1990,7 +2148,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         // The close scene rides past the cap: reserve room for quiz, recap and
         // summary so a full deck never loses its tail to the coerce slice.
         if (scenes.length > MAX_LESSON_SCENES - 3) scenes.length = MAX_LESSON_SCENES - 3;
-        ensureClosingScenes(scenes, perScene(planned.length), quizPlan.enabled);
+        ensureClosingScenes(scenes, perScene(planned.length), language, quizPlan.enabled);
 
         // ---------- stage 3: the practice banks and the recap diagram ----------
         // One extra call turns the finished deck into exercises: every question
@@ -2021,18 +2179,21 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
               branches: MindmapBranch[];
             }>(creds, {
               model: modelOverride,
-              system: BANK_SYSTEM,
-              prompt: bankPrompt(shortContext, scenes, checkpointCount, finalTarget, checkpointSize),
+              system: bankSystem(language),
+              prompt: bankPrompt(shortContext, scenes, checkpointCount, finalTarget, checkpointSize, language),
               schema: bankSchema,
               temperature: 0.5,
               maxOutputTokens: Math.min(16_384, 2048 + questionTotal * 220),
               totalTimeoutMs: Math.min(300_000, 60_000 + questionTotal * 6_000),
+              signal: runAbort?.signal,
             });
+            assertNotCancelled();
             bankPlan = {
               questions: Array.isArray(bank.data.questions) ? bank.data.questions : [],
               branches: Array.isArray(bank.data.branches) ? bank.data.branches : [],
             };
           } catch (firstBankErr) {
+            assertNotCancelled();
             console.warn(
               `[quiz-bank] Stage 3 failed (${firstBankErr instanceof Error ? firstBankErr.message : String(firstBankErr)}). Trying compact fallback…`,
             );
@@ -2052,13 +2213,15 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
                   branches: MindmapBranch[];
                 }>(creds, {
                   model: modelOverride,
-                  system: BANK_SYSTEM,
-                  prompt: bankPrompt(shortContext, scenes, checkpointCount, fallbackFinal, fallbackCheckpointSize),
+                  system: bankSystem(language),
+                  prompt: bankPrompt(shortContext, scenes, checkpointCount, fallbackFinal, fallbackCheckpointSize, language),
                   schema: bankSchema,
                   temperature: 0.5,
                   maxOutputTokens: Math.min(8_192, 1800 + fallbackTotal * 220),
                   totalTimeoutMs: 90_000,
+                  signal: runAbort?.signal,
                 });
+                assertNotCancelled();
                 actualFinalTarget = fallbackFinal;
                 actualCheckpointSize = fallbackCheckpointSize;
                 bankPlan = {
@@ -2292,6 +2455,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         // a finished lesson, credited to the model that actually wrote it. The
         // setup screen marks exactly these ids, so the mark cannot go stale or
         // survive an F5 — it is read back from disk.
+        assertNotCancelled();
         await recordModelTrust({
           provider: creds.provider,
           model: generatedModel,
@@ -2307,6 +2471,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
           ),
         });
 
+        assertNotCancelled();
         // The deck files itself before the classroom is told "done": a viewer
         // that reloaded mid-run never files its own copy, so the lesson has
         // to land server-side. The client save stays idempotent (same id,
@@ -2323,6 +2488,12 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
           elapsedMs: Date.now() - outlineStart,
         });
       } catch (error) {
+        if (error instanceof CancelledRunError || isCancelled()) {
+          if (lessonId) {
+            await deleteDraft(lessonId).catch(() => null);
+          }
+          return;
+        }
         const detail =
           error instanceof AiError || error instanceof Error
             ? error.message
@@ -2338,7 +2509,7 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
         // Leave the failure on the draft card instead of silently withdrawing
         // it: the library shows what went wrong, and the card can be deleted.
         // Skipped when the outline never landed — a shapeless run has no card.
-        if (plannedTotal > 0) {
+        if (plannedTotal > 0 && !isCancelled()) {
           await saveDraft({
             id: lessonId,
             title: draftTitle || String(topic).slice(0, 200),
@@ -2357,6 +2528,9 @@ Chỉ trả về tiêu đề và mục tiêu từng cảnh, chưa viết nội d
           quota,
         });
       } finally {
+        if (lessonId) {
+          unregisterGenerationRun(lessonId);
+        }
         // Closing an already-closed pipe throws; the stream is gone either
         // way, so swallowing this one keeps the tail quiet.
         try {
