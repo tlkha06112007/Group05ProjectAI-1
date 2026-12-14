@@ -42,6 +42,91 @@ interface LessonLoadingModalProps {
   onCancel: () => void;
 }
 
+const INITIAL_PRELOAD_COUNT = 3;
+const INITIAL_CONCURRENCY = 3;
+const BACKGROUND_CONCURRENCY = 2;
+const SCENE_TIMEOUT_MS = 7_000;
+const MAX_MODAL_WAIT_MS = 10_000;
+
+function resolveLessonSpeechConfig(lesson: Lesson): { language: string; voice: string } {
+  const sample = lesson.scenes
+    .map((s) => s.narration)
+    .filter(Boolean)
+    .join(" ");
+  const language =
+    lesson.language && lesson.language !== "auto"
+      ? lesson.language
+      : detectLessonLanguage(sample || lesson.title);
+  const voice = pickVoice(lesson.voice ?? DEFAULT_VOICE, lesson.title, language);
+  return { language, voice };
+}
+
+async function warmSceneAudio(params: {
+  lessonId: string;
+  scene: Lesson["scenes"][number];
+  sceneIndex: number;
+  voice: string;
+  language: string;
+  narration: NarrationChannel;
+  sharedCacheRef?: MutableRefObject<Map<string, CachedNarration>>;
+  parentSignal: AbortSignal;
+}): Promise<void> {
+  const {
+    lessonId,
+    scene,
+    sceneIndex,
+    voice,
+    language,
+    narration,
+    sharedCacheRef,
+    parentSignal,
+  } = params;
+  const cacheKey = `${lessonId}|${scene.id}|${voice}`;
+  const cachedEntry = sharedCacheRef?.current.get(cacheKey);
+  if (cachedEntry) {
+    if (cachedEntry.words.length > 0) {
+      setChannelWords(narration, sceneIndex, cachedEntry.words);
+    }
+    return;
+  }
+
+  const sceneController = new AbortController();
+  const sceneTimeout = setTimeout(() => sceneController.abort(), SCENE_TIMEOUT_MS);
+  const onParentAbort = () => sceneController.abort();
+  parentSignal.addEventListener("abort", onParentAbort);
+
+  try {
+    const response = await fetch("/api/tts", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: scene.narration, voice, language }),
+      signal: sceneController.signal,
+    });
+
+    if (response.ok && !parentSignal.aborted) {
+      const wordsHeader = response.headers.get("x-tts-words");
+      const words = await decodeWordMarks(wordsHeader);
+      if (words.length > 0) {
+        setChannelWords(narration, sceneIndex, words);
+      }
+      if (sharedCacheRef && !sharedCacheRef.current.has(cacheKey)) {
+        const blob = await response.blob();
+        if (!parentSignal.aborted && !sharedCacheRef.current.has(cacheKey)) {
+          sharedCacheRef.current.set(cacheKey, {
+            url: URL.createObjectURL(blob),
+            words,
+          });
+        }
+      }
+    }
+  } catch {
+    // Per-scene error or timeout: continue gracefully so playback is never stalled.
+  } finally {
+    clearTimeout(sceneTimeout);
+    parentSignal.removeEventListener("abort", onParentAbort);
+  }
+}
+
 export function LessonLoadingModal({
   lesson,
   narration,
@@ -80,98 +165,56 @@ export function LessonLoadingModal({
         setProgress(20);
         setStatusMessage(t.preparingSlides);
 
-        // Step 2: Prewarm scenes with narration (bounded concurrency + shared blob cache)
+        // Step 2: Prewarm ONLY the first 3 narrated scenes before opening the player
+        // so the user enters playback within ~2-4s; remaining scenes warm in background.
         const currentLesson = lessonRef.current;
         const scenesWithNarration = currentLesson.scenes
           .map((scene, index) => ({ scene, index }))
           .filter((item) => Boolean(item.scene.narration?.trim()));
 
-        const totalScenes = scenesWithNarration.length;
+        const initialBatch = scenesWithNarration.slice(0, INITIAL_PRELOAD_COUNT);
+        const totalInitial = initialBatch.length;
 
-        if (totalScenes > 0) {
-          const sample = scenesWithNarration.map((item) => item.scene.narration).join(" ");
-          const lessonLang =
-            currentLesson.language && currentLesson.language !== "auto"
-              ? currentLesson.language
-              : detectLessonLanguage(sample || currentLesson.title);
-          const voice = pickVoice(currentLesson.voice ?? DEFAULT_VOICE, currentLesson.title, lessonLang);
-
-          const CONCURRENCY = 3;
-          const MAX_MODAL_WAIT_MS = 25_000;
+        if (totalInitial > 0) {
+          const { language: lessonLang, voice } = resolveLessonSpeechConfig(currentLesson);
           const startedAt = Date.now();
           let nextCursor = 0;
           let completed = 0;
 
-          const loadOne = async (item: { scene: Lesson["scenes"][number]; index: number }) => {
-            const { scene, index } = item;
-            const cacheKey = `${currentLesson.id}|${scene.id}|${voice}`;
-            const cachedEntry = sharedCacheRef?.current.get(cacheKey);
-            if (cachedEntry) {
-              if (cachedEntry.words.length > 0) {
-                setChannelWords(narrationRef.current, index, cachedEntry.words);
-              }
-              return;
-            }
-
-            // Per-scene timeout controller (max 7s per slide to prevent stalling)
-            const sceneController = new AbortController();
-            const sceneTimeout = setTimeout(() => sceneController.abort(), 7000);
-            const onParentAbort = () => sceneController.abort();
-            controller.signal.addEventListener("abort", onParentAbort);
-
-            try {
-              const response = await fetch("/api/tts", {
-                method: "POST",
-                headers: { "content-type": "application/json" },
-                body: JSON.stringify({ text: scene.narration, voice, language: lessonLang }),
-                signal: sceneController.signal,
-              });
-
-              if (response.ok && !controller.signal.aborted) {
-                const wordsHeader = response.headers.get("x-tts-words");
-                const words = await decodeWordMarks(wordsHeader);
-                if (words.length > 0) {
-                  setChannelWords(narrationRef.current, index, words);
-                }
-                if (sharedCacheRef && !sharedCacheRef.current.has(cacheKey)) {
-                  const blob = await response.blob();
-                  if (!controller.signal.aborted && !sharedCacheRef.current.has(cacheKey)) {
-                    sharedCacheRef.current.set(cacheKey, {
-                      url: URL.createObjectURL(blob),
-                      words,
-                    });
-                  }
-                }
-              }
-            } catch {
-              // Per-scene error or timeout: continue to next scene gracefully
-            } finally {
-              clearTimeout(sceneTimeout);
-              controller.signal.removeEventListener("abort", onParentAbort);
-            }
-          };
-
           const worker = async () => {
             while (!controller.signal.aborted) {
-              if (completed >= 2 && Date.now() - startedAt > MAX_MODAL_WAIT_MS) {
+              if (completed >= 1 && Date.now() - startedAt > MAX_MODAL_WAIT_MS) {
                 return;
               }
               const myIdx = nextCursor;
-              if (myIdx >= totalScenes) return;
+              if (myIdx >= totalInitial) return;
               nextCursor += 1;
 
               setStatusMessage(
-                fill(t.loadingSceneVoice, { current: Math.min(totalScenes, completed + 1), total: totalScenes }),
+                fill(t.loadingSceneVoice, {
+                  current: Math.min(totalInitial, completed + 1),
+                  total: totalInitial,
+                }),
               );
-              await loadOne(scenesWithNarration[myIdx]);
+              const item = initialBatch[myIdx];
+              await warmSceneAudio({
+                lessonId: currentLesson.id,
+                scene: item.scene,
+                sceneIndex: item.index,
+                voice,
+                language: lessonLang,
+                narration: narrationRef.current,
+                sharedCacheRef,
+                parentSignal: controller.signal,
+              });
               if (controller.signal.aborted) return;
               completed += 1;
-              setProgress(Math.round(20 + (completed / totalScenes) * 75));
+              setProgress(Math.round(20 + (completed / totalInitial) * 75));
             }
           };
 
           await Promise.all(
-            Array.from({ length: Math.min(CONCURRENCY, totalScenes) }, () => worker()),
+            Array.from({ length: Math.min(INITIAL_CONCURRENCY, totalInitial) }, () => worker()),
           );
         }
 
@@ -182,8 +225,8 @@ export function LessonLoadingModal({
         setStatusMessage(t.ready);
         setIsDone(true);
 
-        // Allow user to see 100% completion with the happy robot, then dismiss
-        await new Promise((r) => setTimeout(r, 450));
+        // Brief confirmation frame, then open the player immediately.
+        await new Promise((r) => setTimeout(r, 250));
         if (!controller.signal.aborted && !finishCalledRef.current) {
           finishCalledRef.current = true;
           onFinishRef.current();
@@ -202,6 +245,50 @@ export function LessonLoadingModal({
       controller.abort();
     };
   }, [isOpen, lesson.id]);
+
+  // Phase 2: once the initial modal has closed and playback starts, gently warm
+  // the remaining slides (4..N) into sharedCacheRef in the background.
+  useEffect(() => {
+    if (isOpen) return;
+    const currentLesson = lessonRef.current;
+    const remaining = currentLesson.scenes
+      .map((scene, index) => ({ scene, index }))
+      .filter((item) => Boolean(item.scene.narration?.trim()))
+      .slice(INITIAL_PRELOAD_COUNT);
+
+    if (remaining.length === 0) return;
+
+    const bgController = new AbortController();
+    const { language: lessonLang, voice } = resolveLessonSpeechConfig(currentLesson);
+    let cursor = 0;
+
+    const bgWorker = async () => {
+      while (!bgController.signal.aborted) {
+        const idx = cursor;
+        if (idx >= remaining.length) return;
+        cursor += 1;
+        const item = remaining[idx];
+        await warmSceneAudio({
+          lessonId: currentLesson.id,
+          scene: item.scene,
+          sceneIndex: item.index,
+          voice,
+          language: lessonLang,
+          narration: narrationRef.current,
+          sharedCacheRef,
+          parentSignal: bgController.signal,
+        });
+      }
+    };
+
+    void Promise.all(
+      Array.from({ length: Math.min(BACKGROUND_CONCURRENCY, remaining.length) }, () => bgWorker()),
+    );
+
+    return () => {
+      bgController.abort();
+    };
+  }, [isOpen, lesson.id, lesson.voice, sharedCacheRef]);
 
   if (!isOpen) return null;
 
