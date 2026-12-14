@@ -39,6 +39,7 @@ import { ShortcutsDialog } from "./ShortcutsDialog";
 import { FlashcardModal } from "./FlashcardModal";
 import { QuizModal } from "./QuizModal";
 import { QuizEntryModal } from "./QuizEntryModal";
+import { LessonEndScreen } from "./LessonEndScreen";
 import { TeacherVoice, type CachedNarration, type VoiceState } from "./TeacherVoice";
 import { LessonLoadingModal } from "./LessonLoadingModal";
 import { createNarrationChannel, setChannelWords } from "@/lib/karaoke";
@@ -136,7 +137,7 @@ function isInteractiveStageTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   return Boolean(
     target.closest(
-      '[data-stage-controls], .stage-bar, .stage-rail, .scene-interactive-panel, .scene-zoom-overlay, button, a, input, select, textarea, label, summary, [role="button"], [role="slider"], [role="menuitem"], [role="menuitemradio"]',
+      '[data-stage-controls], .stage-bar, .stage-rail, .scene-interactive-panel, .scene-zoom-overlay, .scene-end-screen, button, a, input, select, textarea, label, summary, [role="button"], [role="slider"], [role="menuitem"], [role="menuitemradio"]',
     ),
   );
 }
@@ -158,6 +159,8 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
   const [flashcardsOpen, setFlashcardsOpen] = useState(initialMode === "flashcard");
   const [quizOpen, setQuizOpen] = useState(initialMode === "quiz");
   const [quizEntryOpen, setQuizEntryOpen] = useState(false);
+  const [lessonEnded, setLessonEnded] = useState(false);
+  const [endScreenDismissed, setEndScreenDismissed] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   /** Where the exported file went, so a silent save never looks like a dud. */
   const [exportNotice, setExportNotice] = useState<string | null>(null);
@@ -219,6 +222,8 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
   useEffect(() => {
     setLesson(initialLesson);
     setLoadingModalOpen(true);
+    setLessonEnded(false);
+    setEndScreenDismissed(false);
   }, [initialLesson]);
   /**
    * Whether the stage owns the whole screen.
@@ -526,6 +531,13 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
       const chapter = chapterIndexAt(current, time);
       setActiveScene((prev) => (prev === scene ? prev : scene));
       setActiveChapter((prev) => (prev === chapter ? prev : chapter));
+
+      const isAtEnd =
+        current.duration > 0 && !meta.playing && time >= current.duration - 0.15;
+      setLessonEnded((prev) => (prev === isAtEnd ? prev : isAtEnd));
+      if (!isAtEnd) {
+        setEndScreenDismissed((prev) => (prev ? false : prev));
+      }
 
       // Record student lesson progress for LMS tracking
       if (current.duration > 0 && current.id) {
@@ -1190,15 +1202,48 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
               playFeedback={playFeedback}
             />
 
+            <LessonEndScreen
+              open={lessonEnded && !endScreenDismissed && !loadingModalOpen}
+              lesson={lesson}
+              otherCourses={allAvailableCourses.filter((item) => item.id !== lesson.id)}
+              onReplay={() => {
+                setEndScreenDismissed(false);
+                setLessonEnded(false);
+                tbPause();
+                tbSeek(0);
+              }}
+              onDismiss={() => {
+                setEndScreenDismissed(true);
+                setLessonEnded(false);
+                tbPause();
+                const lastScene = lesson.scenes[lesson.scenes.length - 1];
+                if (lastScene) {
+                  tbSeek(lastScene.start);
+                }
+              }}
+              onOpenQuiz={() => setQuizEntryOpen(true)}
+              onSelectLesson={(id) => {
+                void selectLessonById(id);
+              }}
+              onOpenAiChat={() => {
+                setOutlineOpen(false);
+                setAiChatOpen(true);
+              }}
+            />
+
             <div
               data-stage-controls=""
               className={`mt-2 sm:mt-0 sm:pointer-events-none sm:absolute sm:inset-x-0 sm:bottom-0 sm:z-30 sm:px-4 sm:pb-4 sm:transition-opacity sm:duration-200 sm:ease-out ${
-                stageHovered ? "sm:opacity-100" : "sm:opacity-0"
+                stageHovered || (lessonEnded && !endScreenDismissed && !loadingModalOpen)
+                  ? "sm:opacity-100"
+                  : "sm:opacity-0"
               }`}
             >
               <div
                 className={`space-y-2 max-sm:rounded-xl max-sm:border max-sm:border-white/10 max-sm:bg-black/90 max-sm:p-2.5 max-sm:shadow-lg sm:space-y-2 sm:bg-transparent ${
-                  stageHovered ? "sm:pointer-events-auto" : "sm:pointer-events-none"
+                  stageHovered || (lessonEnded && !endScreenDismissed && !loadingModalOpen)
+                    ? "sm:pointer-events-auto"
+                    : "sm:pointer-events-none"
                 }`}
               >
                 <ScrubBar lesson={lesson} timebase={timebase} loop={loop} compact />
