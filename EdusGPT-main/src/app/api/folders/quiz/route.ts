@@ -37,8 +37,8 @@ export async function POST(request: NextRequest) {
 
   const questionCount =
     typeof body.questionCount === "number" && Number.isFinite(body.questionCount)
-      ? Math.min(25, Math.max(3, Math.round(body.questionCount)))
-      : Math.min(20, Math.max(10, lessons.length * 3));
+      ? Math.min(50, Math.max(3, Math.round(body.questionCount)))
+      : Math.min(20, Math.max(10, lessons.length * 4));
 
   try {
     const questions = await generateFolderQuizQuestions(

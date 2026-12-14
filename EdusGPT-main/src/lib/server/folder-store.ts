@@ -20,6 +20,7 @@ import {
   type QuizSetTranslation,
 } from "../lesson/types.ts";
 import { isValidCourseId, readCourse } from "./course-store.ts";
+import { decryptText, encryptText, isEncryptedPayload } from "./crypto-vault.ts";
 
 export const FOLDERS_FILE = path.join(process.cwd(), "data", "folders.json");
 
@@ -69,7 +70,7 @@ function coerceQuestionList(rawQuestions: unknown): QuizQuestion[] {
     if (qText && options.length >= 2 && options.some((o) => o.isCorrect)) {
       questions.push({ question: qText, options });
     }
-    if (questions.length >= 30) break;
+    if (questions.length >= 50) break;
   }
   return questions;
 }
@@ -216,29 +217,57 @@ export function coerceFolder(raw: unknown): LessonFolder | null {
   };
 }
 
-async function readAllUnsafe(): Promise<LessonFolder[]> {
+function parseFoldersJson(plainJson: string): LessonFolder[] {
+  const parsed = JSON.parse(plainJson) as unknown;
+  const list = Array.isArray(parsed)
+    ? parsed
+    : parsed && typeof parsed === "object" && Array.isArray((parsed as { folders?: unknown[] }).folders)
+      ? (parsed as { folders: unknown[] }).folders
+      : [];
+  return list
+    .map(coerceFolder)
+    .filter((folder): folder is LessonFolder => folder !== null);
+}
+
+async function readRawWithStatus(): Promise<{ folders: LessonFolder[]; needsEncryption: boolean }> {
   try {
     const raw = await fs.readFile(FOLDERS_FILE, "utf8");
-    const parsed = JSON.parse(raw) as unknown;
-    const list = Array.isArray(parsed)
-      ? parsed
-      : parsed && typeof parsed === "object" && Array.isArray((parsed as { folders?: unknown[] }).folders)
-        ? (parsed as { folders: unknown[] }).folders
-        : [];
-    return list
-      .map(coerceFolder)
-      .filter((folder): folder is LessonFolder => folder !== null);
+    const encrypted = isEncryptedPayload(raw);
+    const plain = decryptText(raw);
+    return {
+      folders: parseFoldersJson(plain),
+      needsEncryption: !encrypted,
+    };
   } catch (err) {
     const code = (err as { code?: string })?.code;
-    if (code === "ENOENT") return [];
+    if (code === "ENOENT") return { folders: [], needsEncryption: false };
     throw err;
   }
+}
+
+async function readAllUnsafe(): Promise<LessonFolder[]> {
+  const { folders } = await readRawWithStatus();
+  return folders;
+}
+
+async function readAllAndMigrate(): Promise<LessonFolder[]> {
+  const { folders, needsEncryption } = await readRawWithStatus();
+  if (!needsEncryption) return folders;
+  return runSerialized(async () => {
+    const current = await readRawWithStatus();
+    if (current.needsEncryption) {
+      await writeAllUnsafe(current.folders);
+    }
+    return current.folders;
+  });
 }
 
 async function writeAllUnsafe(folders: LessonFolder[]): Promise<void> {
   await fs.mkdir(path.dirname(FOLDERS_FILE), { recursive: true });
   const tmp = `${FOLDERS_FILE}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify({ folders }, null, 2), "utf8");
+  const plainJson = JSON.stringify({ folders }, null, 2);
+  const encryptedPayload = encryptText(plainJson);
+  await fs.writeFile(tmp, `${encryptedPayload}\n`, "utf8");
   await fs.rename(tmp, FOLDERS_FILE);
 }
 
@@ -252,12 +281,12 @@ export async function resolveLessonForFolder(courseId: string): Promise<Lesson |
 }
 
 export async function listFolders(): Promise<LessonFolder[]> {
-  return readAllUnsafe();
+  return readAllAndMigrate();
 }
 
 export async function readFolder(id: string): Promise<LessonFolder | null> {
   if (!isValidFolderId(id)) return null;
-  const all = await readAllUnsafe();
+  const all = await readAllAndMigrate();
   return all.find((folder) => folder.id === id) ?? null;
 }
 

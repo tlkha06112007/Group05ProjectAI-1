@@ -8,6 +8,7 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -137,7 +138,7 @@ function isInteractiveStageTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   return Boolean(
     target.closest(
-      '[data-stage-controls], .stage-bar, .stage-rail, .scene-interactive-panel, .scene-zoom-overlay, .scene-end-screen, button, a, input, select, textarea, label, summary, [role="button"], [role="slider"], [role="menuitem"], [role="menuitemradio"]',
+      '[data-stage-controls], .stage-bar, .stage-rail, .scene-interactive-panel, .scene-zoom-overlay, .scene-end-screen, [role="dialog"], button, a, input, select, textarea, label, summary, [role="button"], [role="slider"], [role="menuitem"], [role="menuitemradio"]',
     ),
   );
 }
@@ -574,7 +575,7 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
   // --- keyboard: every way to jump around the lecture ----------------------
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (loadingModalOpen) return;
+      if (loadingModalOpen || quizEntryOpen || flashcardsOpen || quizOpen) return;
       const target = event.target as HTMLElement | null;
       if (
         target &&
@@ -674,7 +675,7 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [tbSeek, tbSeekBy, handleTogglePlay, tbStepFrames, tbSetRate, tbToggleMute, tbDuration, tbRate, setLoopPoint, loadingModalOpen]);
+  }, [tbSeek, tbSeekBy, handleTogglePlay, tbStepFrames, tbSetRate, tbToggleMute, tbDuration, tbRate, setLoopPoint, loadingModalOpen, quizEntryOpen, flashcardsOpen, quizOpen]);
 
   // --- JSON export (the lesson content, for backups and imports) ------------
   const exportLesson = useCallback(async () => {
@@ -862,6 +863,20 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
       setExporting(false);
     }
   }, [lesson, t]);
+
+  const playerModals = (
+    <>
+      <ShortcutsDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <FlashcardModal open={flashcardsOpen} lesson={lesson} onClose={() => setFlashcardsOpen(false)} />
+      <QuizModal open={quizOpen} lesson={lesson} onClose={() => setQuizOpen(false)} />
+      <QuizEntryModal
+        open={quizEntryOpen}
+        lesson={lesson}
+        onClose={() => setQuizEntryOpen(false)}
+        onLessonUpdated={(updated) => setLesson(updated)}
+      />
+    </>
+  );
 
   return (
     <>
@@ -1319,15 +1334,9 @@ export function LessonPlayer({ initialLesson, samples, initialMode }: LessonPlay
         </div>
       </div>
 
-      <ShortcutsDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
-      <FlashcardModal open={flashcardsOpen} lesson={lesson} onClose={() => setFlashcardsOpen(false)} />
-      <QuizModal open={quizOpen} lesson={lesson} onClose={() => setQuizOpen(false)} />
-      <QuizEntryModal
-        open={quizEntryOpen}
-        lesson={lesson}
-        onClose={() => setQuizEntryOpen(false)}
-        onLessonUpdated={(updated) => setLesson(updated)}
-      />
+      {isFullscreen && stageWrapRef.current
+        ? createPortal(playerModals, stageWrapRef.current)
+        : playerModals}
     </>
   );
 }

@@ -203,7 +203,7 @@ function normalizeQuizBatch(rawQuestions: unknown[]): QuizQuestion[] {
 function buildAvoidBlock(avoidQuestions: string[]): string {
   if (avoidQuestions.length === 0) return "";
   return `\n\n# Tránh trùng lặp với các câu hỏi đã có:\n${avoidQuestions
-    .slice(-20)
+    .slice(-35)
     .map((q, idx) => `- ${idx + 1}. ${q.slice(0, 120)}`)
     .join("\n")}`;
 }
@@ -535,7 +535,7 @@ export async function generateFolderQuizQuestions(
   modelOverride?: string,
   signal?: AbortSignal,
 ): Promise<QuizQuestion[]> {
-  const targetCount = Math.min(25, Math.max(3, Math.round(count)));
+  const targetCount = Math.min(50, Math.max(3, Math.round(count)));
   const batches = splitCountIntoBatches(targetCount);
   const fullSummary = summarizeFolderForStudy(lessons, 4_800);
 

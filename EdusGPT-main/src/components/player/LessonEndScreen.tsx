@@ -205,7 +205,7 @@ export function LessonEndScreen({
       {/* Subtle radial glow behind cards */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-gradient-to-b from-brand-500/12 via-transparent to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-gradient-to-b from-sky-500/12 via-transparent to-transparent"
       />
 
       {/* Top bar: completion status + replay + dismiss */}
@@ -257,13 +257,13 @@ export function LessonEndScreen({
             type="button"
             data-end-card=""
             onClick={onOpenQuiz}
-            className="group flex flex-col overflow-hidden rounded-2xl border border-brand-500/40 bg-white/[0.04] text-left transition-colors duration-200 hover:border-brand-400/80 hover:bg-white/[0.08]"
+            className="group flex flex-col overflow-hidden rounded-2xl border border-sky-500/40 bg-white/[0.04] text-left transition-colors duration-200 hover:border-sky-400/80 hover:bg-white/[0.08]"
           >
-            <div className="relative flex aspect-[16/8] w-full items-center justify-center bg-gradient-to-br from-brand-500/30 via-brand-600/15 to-black/60">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-brand-400/40 bg-brand-500/25 text-brand-200 shadow-lg transition-transform duration-200 group-hover:scale-110">
+            <div className="relative flex aspect-[16/8] w-full items-center justify-center bg-gradient-to-br from-sky-500/30 via-sky-600/15 to-black/60">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-sky-400/45 bg-sky-500/25 text-sky-200 shadow-lg transition-transform duration-200 group-hover:scale-110">
                 {hasQuiz ? <HelpCircle className="h-5 w-5" /> : <Plus className="h-5 w-5" />}
               </div>
-              <span className="absolute bottom-2 right-2 rounded-md bg-black/80 px-2 py-0.5 text-[10px] font-semibold text-brand-200">
+              <span className="absolute bottom-2 right-2 rounded-md bg-black/80 px-2 py-0.5 text-[10px] font-semibold text-sky-200">
                 {hasQuiz
                   ? t.quizReadyBadge
                       .replace("{sets}", String(quizSets.length))
@@ -280,7 +280,7 @@ export function LessonEndScreen({
                   {hasQuiz ? t.quizPracticeDesc : t.quizCreateDesc}
                 </p>
               </div>
-              <div className="mt-3 flex items-center justify-between text-xs font-semibold text-brand-300">
+              <div className="mt-3 flex items-center justify-between text-xs font-semibold text-sky-300">
                 <span>{hasQuiz ? t.quizActionStart : t.quizActionCreate}</span>
                 <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
               </div>
@@ -291,13 +291,13 @@ export function LessonEndScreen({
           <Link
             href={`/flashcard?c=${encodeURIComponent(lesson.id)}`}
             data-end-card=""
-            className="group flex flex-col overflow-hidden rounded-2xl border border-gold-500/40 bg-white/[0.04] text-left transition-colors duration-200 hover:border-gold-400/80 hover:bg-white/[0.08]"
+            className="group flex flex-col overflow-hidden rounded-2xl border border-amber-500/40 bg-white/[0.04] text-left transition-colors duration-200 hover:border-amber-400/80 hover:bg-white/[0.08]"
           >
-            <div className="relative flex aspect-[16/8] w-full items-center justify-center bg-gradient-to-br from-gold-500/30 via-amber-500/15 to-black/60">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-gold-400/40 bg-gold-500/25 text-gold-200 shadow-lg transition-transform duration-200 group-hover:scale-110">
+            <div className="relative flex aspect-[16/8] w-full items-center justify-center bg-gradient-to-br from-amber-500/30 via-amber-500/15 to-black/60">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-amber-400/45 bg-amber-500/25 text-amber-200 shadow-lg transition-transform duration-200 group-hover:scale-110">
                 <Layers className="h-5 w-5" />
               </div>
-              <span className="absolute bottom-2 right-2 rounded-md bg-black/80 px-2 py-0.5 text-[10px] font-semibold text-gold-300">
+              <span className="absolute bottom-2 right-2 rounded-md bg-black/80 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
                 {aiFlashcardCount > 0
                   ? t.flashcardBadgeAi.replace("{count}", String(aiFlashcardCount))
                   : t.flashcardBadgeSlides}
@@ -310,7 +310,7 @@ export function LessonEndScreen({
                   {t.flashcardDesc}
                 </p>
               </div>
-              <div className="mt-3 flex items-center justify-between text-xs font-semibold text-gold-400">
+              <div className="mt-3 flex items-center justify-between text-xs font-semibold text-amber-300">
                 <span>{t.flashcardAction}</span>
                 <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
               </div>
@@ -414,7 +414,7 @@ export function LessonEndScreen({
               data-end-card=""
               className="group flex flex-col overflow-hidden rounded-2xl border border-emerald-500/40 bg-white/[0.04] text-left transition-colors duration-200 hover:border-emerald-400/80 hover:bg-white/[0.08]"
             >
-              <div className="relative flex aspect-[16/8] w-full items-center justify-center bg-gradient-to-br from-emerald-500/30 via-brand-500/15 to-black/60">
+              <div className="relative flex aspect-[16/8] w-full items-center justify-center bg-gradient-to-br from-emerald-500/30 via-sky-500/15 to-black/60">
                 <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-400/40 bg-emerald-500/25 text-emerald-200 shadow-lg transition-transform duration-200 group-hover:scale-110">
                   <BookOpen className="h-5 w-5" />
                 </div>
@@ -443,7 +443,7 @@ export function LessonEndScreen({
           <button
             type="button"
             onClick={onOpenAiChat}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-[11px] font-medium text-white/75 transition-colors hover:border-brand-400/50 hover:bg-brand-500/15 hover:text-brand-200"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-[11px] font-medium text-white/75 transition-colors hover:border-sky-400/50 hover:bg-sky-500/15 hover:text-sky-200"
           >
             <MessageSquare className="h-3.5 w-3.5" />
             <span>{t.askAiBtn}</span>

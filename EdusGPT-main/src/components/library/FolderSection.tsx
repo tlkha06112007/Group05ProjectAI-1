@@ -69,21 +69,21 @@ const COLOR_STYLES: Record<
     dot: "bg-gold-500",
   },
   emerald: {
-    badge: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
+    badge: "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
     border: "border-emerald-500/50 bg-emerald-500/10",
-    icon: "text-emerald-400",
+    icon: "text-emerald-600 dark:text-emerald-400",
     dot: "bg-emerald-500",
   },
   sky: {
-    badge: "border-sky-500/40 bg-sky-500/15 text-sky-300",
+    badge: "border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300",
     border: "border-sky-500/50 bg-sky-500/10",
-    icon: "text-sky-400",
+    icon: "text-sky-600 dark:text-sky-400",
     dot: "bg-sky-500",
   },
   amber: {
-    badge: "border-amber-500/40 bg-amber-500/15 text-amber-300",
+    badge: "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300",
     border: "border-amber-500/50 bg-amber-500/10",
-    icon: "text-amber-400",
+    icon: "text-amber-600 dark:text-amber-400",
     dot: "bg-amber-500",
   },
   ember: {
@@ -94,7 +94,7 @@ const COLOR_STYLES: Record<
   },
 };
 
-const QUIZ_COUNTS = [10, 15, 20, 25] as const;
+const QUIZ_COUNTS = [10, 20, 30, 50] as const;
 const CARD_COUNTS = [10, 15, 20, 25] as const;
 
 const COPY = {
@@ -229,7 +229,7 @@ export function FolderSection({
   const [mutatingCourseId, setMutatingCourseId] = useState<string | null>(null);
 
   // Generators
-  const [quizCount, setQuizCount] = useState<number>(15);
+  const [quizCount, setQuizCount] = useState<number>(20);
   const [fcCount, setFcCount] = useState<number>(15);
   const [generatingQuiz, setGeneratingQuiz] = useState(false);
   const [generatingFc, setGeneratingFc] = useState(false);

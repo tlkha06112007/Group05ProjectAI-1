@@ -237,6 +237,9 @@ export function QuizEntryModal({
         : `/quiz?c=${encodeURIComponent(lesson.id)}`;
       onLessonUpdated(payload.lesson);
       onClose();
+      if (document.fullscreenElement) {
+        void document.exitFullscreen?.().catch(() => undefined);
+      }
       router.push(targetUrl);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
@@ -266,7 +269,7 @@ export function QuizEntryModal({
     >
       <div
         ref={dialogRef}
-        className="relative flex w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-ink-700/80 bg-ink-900 shadow-2xl"
+        className="relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-y-auto rounded-3xl border border-ink-700/80 bg-ink-900 shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         {/* Subtle top accent glow */}
@@ -403,7 +406,12 @@ export function QuizEntryModal({
                 {/* Left Card: Navigate to Quiz page */}
                 <Link
                   href={`/quiz?c=${encodeURIComponent(lesson.id)}`}
-                  onClick={onClose}
+                  onClick={() => {
+                    onClose();
+                    if (document.fullscreenElement) {
+                      void document.exitFullscreen?.().catch(() => undefined);
+                    }
+                  }}
                   className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-gold-500/40 bg-gradient-to-br from-gold-500/15 via-ink-900 to-ink-950/80 p-5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-gold-400/75 hover:shadow-xl"
                 >
                   <div>

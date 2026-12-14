@@ -827,7 +827,7 @@ export function FlashcardClient({ courseId, folderId = null }: FlashcardClientPr
                 type="button"
                 onClick={() => void handleGenerateFlashcards()}
                 disabled={generating || !lesson?.id}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-semibold text-emerald-200 transition-colors hover:bg-emerald-500/25 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-200 transition-colors hover:bg-emerald-500/25 disabled:opacity-50"
               >
                 {generating ? (
                   <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
@@ -847,7 +847,7 @@ export function FlashcardClient({ courseId, folderId = null }: FlashcardClientPr
                   type="button"
                   onClick={() => setDeleteDeckOpen(true)}
                   disabled={deleting || generating || !lesson?.id}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2.5 text-xs font-semibold text-rose-300 transition-colors hover:bg-rose-500/20 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-300 transition-colors hover:bg-rose-500/20 disabled:opacity-50"
                   title={t.deleteAiDeckBtn}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -900,15 +900,15 @@ export function FlashcardClient({ courseId, folderId = null }: FlashcardClientPr
               }`}
             >
               <div className="flex items-center gap-2.5">
-                <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
+                <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <div>
-                  <p className="text-xs font-semibold text-emerald-200">{t.masteredCounter}</p>
+                  <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-200">{t.masteredCounter}</p>
                   <p className="text-[11px] text-mist-400">
                     {masteredCount} / {rawCards.length} {t.cardsUnit}
                   </p>
                 </div>
               </div>
-              <span className="font-mono text-xl font-bold text-emerald-300">{masteredCount}</span>
+              <span className="font-mono text-xl font-bold text-emerald-700 dark:text-emerald-300">{masteredCount}</span>
             </button>
 
             <button
@@ -921,15 +921,15 @@ export function FlashcardClient({ courseId, folderId = null }: FlashcardClientPr
               }`}
             >
               <div className="flex items-center gap-2.5">
-                <RotateCw className="h-5 w-5 text-amber-400 shrink-0" />
+                <RotateCw className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0" />
                 <div>
-                  <p className="text-xs font-semibold text-amber-200">{t.reviewCounter}</p>
+                  <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">{t.reviewCounter}</p>
                   <p className="text-[11px] text-mist-400">
                     {reviewCount} / {rawCards.length} {t.cardsUnit}
                   </p>
                 </div>
               </div>
-              <span className="font-mono text-xl font-bold text-amber-300">{reviewCount}</span>
+              <span className="font-mono text-xl font-bold text-amber-700 dark:text-amber-300">{reviewCount}</span>
             </button>
           </div>
 
@@ -951,7 +951,7 @@ export function FlashcardClient({ courseId, folderId = null }: FlashcardClientPr
                 onClick={() => setFilterMode("mastered")}
                 className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
                   filterMode === "mastered"
-                    ? "border-emerald-500 bg-emerald-500/20 text-emerald-200"
+                    ? "border-emerald-500 bg-emerald-500/20 text-emerald-800 dark:text-emerald-200"
                     : "border-ink-700 bg-ink-900/60 text-mist-300 hover:text-mist-100"
                 }`}
               >
@@ -962,7 +962,7 @@ export function FlashcardClient({ courseId, folderId = null }: FlashcardClientPr
                 onClick={() => setFilterMode("review")}
                 className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
                   filterMode === "review"
-                    ? "border-amber-500 bg-amber-500/20 text-amber-200"
+                    ? "border-amber-500 bg-amber-500/20 text-amber-800 dark:text-amber-200"
                     : "border-ink-700 bg-ink-900/60 text-mist-300 hover:text-mist-100"
                 }`}
               >
@@ -972,7 +972,7 @@ export function FlashcardClient({ courseId, folderId = null }: FlashcardClientPr
 
             <div className="flex items-center gap-2">
               {isAiDeck ? (
-                <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
                   {t.aiSourceBadge}
                 </span>
               ) : null}
@@ -1103,8 +1103,8 @@ export function FlashcardClient({ courseId, folderId = null }: FlashcardClientPr
                         onClick={() => toggleMastered(card.id)}
                         className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
                           isMastered
-                            ? "border-emerald-500 bg-emerald-500/20 text-emerald-200"
-                            : "border-ink-700 bg-ink-950/60 text-mist-400 hover:border-emerald-500/50 hover:text-emerald-200"
+                            ? "border-emerald-500 bg-emerald-500/20 text-emerald-700 dark:text-emerald-200"
+                            : "border-ink-700 bg-ink-950/60 text-mist-400 hover:border-emerald-500/50 hover:text-emerald-700 dark:hover:text-emerald-200"
                         }`}
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
@@ -1115,8 +1115,8 @@ export function FlashcardClient({ courseId, folderId = null }: FlashcardClientPr
                         onClick={() => toggleReview(card.id)}
                         className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
                           isReview
-                            ? "border-amber-500 bg-amber-500/20 text-amber-200"
-                            : "border-ink-700 bg-ink-950/60 text-mist-400 hover:border-amber-500/50 hover:text-amber-200"
+                            ? "border-amber-500 bg-amber-500/20 text-amber-700 dark:text-amber-200"
+                            : "border-ink-700 bg-ink-950/60 text-mist-400 hover:border-amber-500/50 hover:text-amber-700 dark:hover:text-amber-200"
                         }`}
                       >
                         <RotateCw className="h-3.5 w-3.5" />
@@ -1129,7 +1129,7 @@ export function FlashcardClient({ courseId, folderId = null }: FlashcardClientPr
                           onClick={() => void handleDeleteFlashcards(card.id)}
                           title={t.deleteCardBtn}
                           aria-label={`${t.deleteCardBtn}: ${card.keyword}`}
-                          className="inline-flex items-center gap-1 rounded-lg border border-ink-700 bg-ink-950/60 px-2.5 py-1 text-xs font-medium text-mist-400 transition-colors hover:border-rose-500/50 hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-lg border border-ink-700 bg-ink-950/60 px-2.5 py-1 text-xs font-medium text-mist-400 transition-colors hover:border-rose-500/50 hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-50"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           <span className="hidden sm:inline">{t.deleteCardBtn}</span>

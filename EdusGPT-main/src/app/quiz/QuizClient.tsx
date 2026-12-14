@@ -607,7 +607,7 @@ export function QuizClient({ courseId, folderId = null, initialSetId = null }: Q
             <div className="mt-6 flex flex-col items-center gap-4">
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <span className="text-xs text-mist-400">{t.questionCountLabel}</span>
-                {[5, 10, 15, 20, 25].map((cnt) => (
+                {(folder?.id ? [10, 20, 30, 50] : [5, 10, 15, 20, 25]).map((cnt) => (
                   <button
                     key={cnt}
                     type="button"
@@ -812,7 +812,7 @@ export function QuizClient({ courseId, folderId = null, initialSetId = null }: Q
               onChange={(e) => setQuestionCount(Number(e.target.value))}
               className="rounded-xl border border-ink-700 bg-ink-950/80 px-2.5 py-1.5 text-xs text-mist-200"
             >
-              {[5, 10, 15, 20, 25].map((cnt) => (
+              {(folder?.id ? [10, 20, 30, 50] : [5, 10, 15, 20, 25]).map((cnt) => (
                 <option key={cnt} value={cnt}>
                   {t.questionsCount.replace("{n}", String(cnt))}
                 </option>
