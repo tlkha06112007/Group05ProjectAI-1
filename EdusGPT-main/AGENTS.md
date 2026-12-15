@@ -1,4 +1,4 @@
-# AGENTS.md — EdusGPT
+# AGENTS.md — NarraEdu
 
 Local-first Next.js app that turns a topic (plus optional reference documents) into a narrated
 lesson: slides, Vietnamese TTS voice-over, karaoke subtitles, a seekable player, and a

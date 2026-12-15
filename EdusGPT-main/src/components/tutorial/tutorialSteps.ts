@@ -46,8 +46,8 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
       en: "Welcome",
     },
     title: {
-      vi: "Chào mừng bạn đến với EdusGPT! 👋",
-      en: "Welcome to EdusGPT! 👋",
+      vi: "Chào mừng bạn đến với NarraEdu! 👋",
+      en: "Welcome to NarraEdu! 👋",
     },
     description: {
       vi: "Nền tảng bài giảng AI tương tác thông minh, tua được từng giây và chạy hoàn toàn trên máy bạn. Hãy cùng dạo một vòng hướng dẫn nhanh trong 1 phút nhé!",
@@ -56,28 +56,6 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     highlightHint: {
       vi: "Nhấp logo để về Thư viện bất kỳ lúc nào",
       en: "Click logo to return to Library anytime",
-    },
-  },
-  {
-    id: "library",
-    route: "/library",
-    targetSelector: '[data-tour="library-filter"]',
-    pointerPlacement: "bottom",
-    badge: {
-      vi: "Thư viện bài học",
-      en: "Course Library",
-    },
-    title: {
-      vi: "Quản lý bài giảng & Bộ lọc môn học 📚",
-      en: "Manage Lessons & Filter by Subject 📚",
-    },
-    description: {
-      vi: "Tất cả bài giảng bạn tạo hoặc có sẵn được lưu tại đây. Bạn có thể lọc nhanh theo môn học (Toán, Lý, Hóa, Sinh, Sử, Anh...), tìm kiếm và tiếp tục học ngay các bài đang dang dở.",
-      en: "All lessons created or available are stored here. Filter quickly by subject (Math, Physics, Chemistry, Biology, History...), search, and resume where you left off.",
-    },
-    highlightHint: {
-      vi: "Lọc nhanh bài giảng theo môn học",
-      en: "Quick filter lessons by subject",
     },
   },
   {
@@ -169,6 +147,50 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     },
   },
   {
+    id: "library",
+    route: "/library",
+    targetSelector: '[data-tour="library-filter"]',
+    pointerPlacement: "bottom",
+    badge: {
+      vi: "Hệ thống thư viện",
+      en: "Course Library",
+    },
+    title: {
+      vi: "Hệ thống Thư viện & Bộ lọc môn học 📚",
+      en: "Lesson Library & Subject Filters 📚",
+    },
+    description: {
+      vi: "Mọi bài giảng sau khi tạo xong sẽ được mã hóa và lưu gọn tại đây. Bạn có thể tìm kiếm nhanh, gắn & lọc nhiều thẻ môn học (Toán, Lý, Hóa, Sinh, Sử, Anh...), mở Quiz/Flashcards cho từng bài hoặc học tiếp các bài còn dang dở.",
+      en: "Every generated lesson is encrypted and stored safely here. Quickly search, tag and filter across multiple subjects (Math, Physics, Chemistry, Biology...), launch per-lesson Quizzes/Flashcards, or resume unfinished lessons.",
+    },
+    highlightHint: {
+      vi: "Tìm kiếm & lọc bài giảng theo môn học",
+      en: "Search & filter lessons by subject tags",
+    },
+  },
+  {
+    id: "library-folders",
+    route: "/library",
+    targetSelector: '[data-tour="library-folders"]',
+    pointerPlacement: "bottom",
+    badge: {
+      vi: "Hệ thống thư mục",
+      en: "Study Folders",
+    },
+    title: {
+      vi: "Gom bài vào Thư mục & Ôn thi tổng hợp 📁",
+      en: "Study Folders & Combined Practice 📁",
+    },
+    description: {
+      vi: "Tạo Thư mục ôn tập và kéo-thả (hoặc bấm +) để gom tối đa 5 bài học cùng chủ đề vào một chỗ. Từ một thư mục, AI có thể sinh bộ Quiz tổng hợp (tới 50 câu) và Flashcards tổng hợp phủ đều mọi bài học theo đúng thứ tự.",
+      en: "Create a Study Folder and drag-and-drop (or click +) to group up to 5 lessons together. From one folder, AI can generate combined Quizzes (up to 50 questions) and Flashcards covering every lesson in order.",
+    },
+    highlightHint: {
+      vi: "Tạo Folder hoặc kéo thẻ bài học thả vào đây để ôn tổng hợp",
+      en: "Create a Folder or drop lesson cards here for combined review",
+    },
+  },
+  {
     id: "lesson-player",
     route: "/library",
     pointerPlacement: "center",
@@ -181,26 +203,26 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
       en: "Interactive Player & Video Controls ⏱️",
     },
     description: {
-      vi: "Xem bài giảng mượt mà như YouTube: kéo thanh timeline đa chương (xanh–vàng) để tua từng giây, dùng các nút chuyển cảnh / tua ±10s, lặp đoạn khó A→B, chỉnh tốc độ 0.5×–2× và bật toàn màn hình. Bây giờ bạn đã nắm trọn cách sử dụng EdusGPT — hãy bắt đầu tạo bài giảng đầu tiên hoặc luyện tập với các bài giảng có sẵn trong Thư viện nhé!",
-      en: "Watch lessons YouTube-style: scrub second by second across the multi-chapter timeline, jump scenes or seek ±10s, loop difficult parts A→B, adjust speed 0.5×–2×, and toggle fullscreen. You now know all the key features of EdusGPT — start by generating your first lesson or practice with the sample lessons in the Library!",
+      vi: "Xem bài giảng mượt mà với thanh điều khiển nổi trên khung slide: kéo thanh timeline phân cảnh để tua từng giây, chuyển cảnh hoặc tua ±5s, bật/tắt phụ đề (CC), lặp đoạn A→B, chỉnh tốc độ 0.5×–2× và toàn màn hình. Bây giờ bạn đã nắm trọn cách sử dụng NarraEdu — hãy bắt đầu tạo bài giảng hoặc luyện tập ngay trong Thư viện nhé!",
+      en: "Watch lessons smoothly with floating overlay controls: scrub the segmented timeline second by second, jump scenes or seek ±5s, toggle captions (CC), loop A→B sections, adjust speed 0.5×–2×, and enter fullscreen. You now know all the key features of NarraEdu — start creating or learning from your Library!",
     },
     previewImage: {
       dark: "/tutorial/player-controls-dark.png",
       light: "/tutorial/player-controls-light.png",
       alt: {
-        vi: "Giao diện thanh timeline đa chương và các nút điều khiển trình phát bài giảng",
-        en: "Lesson player multi-chapter timeline and transport controls",
+        vi: "Giao diện thanh timeline phân cảnh và các cụm nút điều khiển nổi của trình phát",
+        en: "Lesson player segmented timeline and floating pill transport controls",
       },
       legend: {
         vi: [
-          "Timeline phân chương: Chạm hoặc kéo để tua chính xác từng giây",
-          "Điều hướng & Âm thanh: Phát/Dừng, chuyển cảnh, tua ±10s, âm lượng",
-          "Tiện ích nâng cao: Lặp A→B, tốc độ 1×, phím tắt (?) và toàn màn hình",
+          "Thanh timeline phân cảnh: Chạm hoặc kéo để tua chính xác từng giây theo từng slide",
+          "Cụm trái: Chuyển cảnh trước/sau, tua ±5s, Phát/Tạm dừng, âm lượng, đồng hồ & tên cảnh",
+          "Cụm phải: Lặp A→B, bật/tắt phụ đề (CC), tốc độ 1×, phím tắt (?) và toàn màn hình",
         ],
         en: [
-          "Chapter timeline: Click or drag to scrub second by second",
-          "Transport & Audio: Play/Pause, prev/next scene, ±10s seek, volume",
-          "Extra tools: A→B loop, 1× speed, keyboard shortcuts (?) & fullscreen",
+          "Segmented timeline: Click or drag to scrub second by second across scenes",
+          "Left pills: Prev/Next scene, ±5s seek, Play/Pause, volume, clock & scene title",
+          "Right pill: A→B loop, Subtitles (CC), 1× speed, shortcuts (?) & fullscreen",
         ],
       },
     },

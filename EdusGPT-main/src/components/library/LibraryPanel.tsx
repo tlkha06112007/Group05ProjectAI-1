@@ -492,7 +492,7 @@ function Slide1Thumbnail({
             {course.subject} {course.grade ? `· ${course.grade}` : ""}
           </span>
           <span className="font-mono text-[8px]" style={{ color: palette.inkFaint }}>
-            EdusGPT
+            NarraEdu
           </span>
         </div>
       )}

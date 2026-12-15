@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="EdusGPT-main/public/logo.png" width="120" alt="Logo EdusGPT" />
+  <img src="EdusGPT-main/public/logo.png" width="120" alt="Logo NarraEdu" />
 </p>
 
-<h1 align="center">EdusGPT</h1>
+<h1 align="center">NarraEdu</h1>
 
 <p align="center">
   <strong>Biến mọi chủ đề hoặc tài liệu thành bài giảng tương tác có thuyết minh sinh động —</strong><br />
@@ -26,11 +26,11 @@
 
 ## 🎬 Video Giới thiệu Sản phẩm (`intro.mp4`)
 
-Mời bạn theo dõi video giới thiệu chính thức 30 giây khám phá toàn cảnh hệ sinh thái EdusGPT:
+Mời bạn theo dõi video giới thiệu chính thức 30 giây khám phá toàn cảnh hệ sinh thái NarraEdu:
 
 <div align="center">
   <a href="EdusGPT-main/public_html/video/intro.mp4" target="_blank" title="Nhấp để xem Video Full HD 60 FPS có âm thanh">
-    <img src="EdusGPT-main/public_html/assets/intro-preview.gif" alt="EdusGPT Product Tour Preview" width="100%" style="max-width: 880px; border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.5); border: 1px solid #334155;" />
+    <img src="EdusGPT-main/public_html/assets/intro-preview.gif" alt="NarraEdu Product Tour Preview" width="100%" style="max-width: 880px; border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.5); border: 1px solid #334155;" />
   </a>
   <p align="center">
     🎬 <b><a href="EdusGPT-main/public_html/video/intro.mp4">▶️ Nhấp vào đây để xem / tải Video Full HD 60 FPS có âm thanh (intro.mp4)</a></b> &nbsp;•&nbsp; 
@@ -40,11 +40,11 @@ Mời bạn theo dõi video giới thiệu chính thức 30 giây khám phá to�
 
 ### ⏱️ Bảng Phân đoạn & Khung hình Đồng bộ Chi tiết (Frame-by-Frame)
 
-Video giới thiệu được quay và dựng chuẩn **60 FPS** độ phân giải Full HD (1920×1080). Mỗi mốc thời gian đại diện cho một trụ cột công nghệ then chốt của EdusGPT:
+Video giới thiệu được quay và dựng chuẩn **60 FPS** độ phân giải Full HD (1920×1080). Mỗi mốc thời gian đại diện cho một trụ cột công nghệ then chốt của NarraEdu:
 
 | Mốc thời gian | Khung hình | Phân đoạn video | Tính năng kỹ thuật & Cấu trúc hệ thống |
 |:---:|:---:|:---|:---|
-| **`00:00 - 00:02.4`** | `frame_01` | `// 01 - hook` | **Mascot EdusGPT Teacher**: Chú robot giáo viên phong cách dithered pixel art cổ điển kết hợp typography editorial sang trọng chào đón người học. |
+| **`00:00 - 00:02.4`** | `frame_01` | `// 01 - hook` | **Mascot NarraEdu Teacher**: Chú robot giáo viên phong cách dithered pixel art cổ điển kết hợp typography editorial sang trọng chào đón người học. |
 | **`00:02.4 - 00:05.0`** | `frame_04` | `// 02 - capabilities` | **AI Studio (`/studio`)**: Tự động sinh Smart Slides đa giác quan từ tệp tài liệu PDF, Word DOCX, bảng tính Excel hoặc ghi chú ngắn qua quy trình streaming hai giai đoạn. |
 | **`00:05.0 - 00:09.0`** | `frame_07` | `// 03 - interactive deck` | **Trình phát bài giảng (`/lesson`)**: Biến bài học thành live deck tương tác, đồng bộ giọng đọc thuyết minh và phụ đề karaoke sáng từng chữ với độ chính xác mili-giây. |
 | **`00:09.0 - 00:12.0`** | `frame_10` | `// 04a - 3D flashcards` | **Thẻ nhớ chủ động 3D (`/flashcard`)**: Không gian lật thẻ 3D trực quan, phóng to công thức toán học và điều hướng phím tắt thông minh theo chu trình lặp lại ngắt quãng (Spaced Repetition). |
@@ -61,7 +61,7 @@ Video giới thiệu được quay và dựng chuẩn **60 FPS** độ phân gi�
 - 📐 **Động cơ Toán học KaTeX nâng cấp toàn diện**: Hỗ trợ đầy đủ biểu thức nội dòng `$ ... $` và công thức khối `$$ ... $$` trên slide, câu hỏi trắc nghiệm, các phương án A-B-C-D và khung trò chuyện trợ giảng. Hỗ trợ hệ phương trình lồng căn, phân thức nhiều tầng và công thức dài đến 1.000 ký tự mà không bị cắt xén.
 - 🧩 **Ngân hàng câu hỏi trắc nghiệm đa tầng (Quiz Banks)**: Mỗi slide kiểm tra có thể chứa từ 4 đến 6 câu hỏi liên tiếp, giải thích tường tận từng đáp án. Các bài giảng chuyên sâu 45–60 phút sở hữu ngân hàng hơn 25 câu hỏi trắc nghiệm bám sát đề thi THPT Quốc gia.
 - 🎴 **Thẻ ghi nhớ không gian 3D (Active Recall Flashcards)**: Lật thẻ 3D mượt mà kèm phát âm thanh, phóng to công thức và hỗ trợ phím tắt (`Phím cách` để lật, `←` / `→` để chuyển thẻ).
-- 🔐 **Kho mã hóa siêu bảo mật Latin - Trung Quốc (Chinese-Latin Cipher V1)**: Toàn bộ khóa học lưu trong `data/courses/` và bộ nhớ đệm âm thanh `data/tts-cache/` được bảo vệ bằng thuật toán AES-256-GCM kết hợp hoán vị xen kẽ chữ Hán CJK và chữ cái Latin (`EDUS_ZH_LATIN_CIPHER_V1`). Chỉ duy nhất EdusGPT mới có thể giải mã và chỉnh sửa.
+- 🔐 **Kho mã hóa siêu bảo mật Latin - Trung Quốc (Chinese-Latin Cipher V1)**: Toàn bộ khóa học lưu trong `data/courses/` và bộ nhớ đệm âm thanh `data/tts-cache/` được bảo vệ bằng thuật toán AES-256-GCM kết hợp hoán vị xen kẽ chữ Hán CJK và chữ cái Latin (`EDUS_ZH_LATIN_CIPHER_V1`). Chỉ duy nhất NarraEdu mới có thể giải mã và chỉnh sửa.
 - ⚙️ **Bảng điều khiển Cài đặt & Tối ưu dung lượng trong Thư viện (`/library`)**:
   - **Tối ưu dung lượng (Trim)**: Tự động gọt bỏ các slide bài giảng và tệp âm thanh nặng, tiết kiệm đến 90% dung lượng ổ đĩa trong khi vẫn giữ nguyên vẹn 100% ngân hàng câu hỏi Quiz và Flashcards để ôn thi.
   - **Quản lý xóa an toàn**: Lựa chọn giữa di chuyển bài học vào Thùng rác (`data/temp_delete/`) để có thể khôi phục bất cứ lúc nào hoặc Xóa vĩnh viễn khỏi máy.
@@ -135,7 +135,7 @@ powershell -ExecutionPolicy Bypass -File scripts/smoke-test.ps1
 
 ## 🔑 Cài đặt AI & API Key
 
-Mở trang `/setup` trên trình duyệt. EdusGPT hỗ trợ hai chế độ linh hoạt:
+Mở trang `/setup` trên trình duyệt. NarraEdu hỗ trợ hai chế độ linh hoạt:
 
 1. **API Đám mây (Chuẩn OpenAI-Compatible)**:
    - **Groq** (`console.groq.com`): Tốc độ sinh siêu nhanh với Llama 3.3 70B.
@@ -213,7 +213,7 @@ Mở `/lesson` để bắt đầu học tập:
 
 ## 🧪 Hệ Thống Kiểm Thử Chất Lượng Toàn Diện
 
-Mọi thay đổi trong EdusGPT đều phải vượt qua bộ kiểm thử tự động nghiêm ngặt:
+Mọi thay đổi trong NarraEdu đều phải vượt qua bộ kiểm thử tự động nghiêm ngặt:
 
 ```bash
 # Chạy toàn bộ kiểm thử xác thực (7 bài test + kiểm tra TypeScript strict)

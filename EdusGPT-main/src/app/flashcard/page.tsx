@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { FlashcardClient } from "./FlashcardClient";
 
 export const metadata: Metadata = {
-  title: "Flashcards · Thẻ ghi nhớ · EdusGPT",
+  title: "Flashcards · Thẻ ghi nhớ · NarraEdu",
   description:
     "Flashcard revision & preview mode for lessons · Xem trước và luyện tập thẻ ghi nhớ ôn tập nhanh bài học.",
 };

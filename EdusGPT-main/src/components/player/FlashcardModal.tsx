@@ -68,7 +68,7 @@ const COPY = {
     markMasteredTitle: "Key 2: Mastered this card",
     key1Label: "Key 1",
     key2Label: "Key 2",
-    badgeSmartRevision: "EdusGPT Smart Revision",
+    badgeSmartRevision: "NarraEdu Smart Revision",
   },
   vi: {
     flashcardTitle: "Thẻ ghi nhớ · Ôn tập nhanh",
@@ -102,7 +102,7 @@ const COPY = {
     markMasteredTitle: "Phím 2: Đã thuộc thẻ này",
     key1Label: "Phím 1",
     key2Label: "Phím 2",
-    badgeSmartRevision: "EdusGPT Ôn tập thông minh",
+    badgeSmartRevision: "NarraEdu Ôn tập thông minh",
   },
 };
 

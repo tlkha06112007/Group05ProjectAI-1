@@ -1,5 +1,5 @@
 # ============================================================================
-# EdusGPT - smoke test  (ASCII only: Windows PowerShell 5.1 reads .ps1
+# NarraEdu - smoke test  (ASCII only: Windows PowerShell 5.1 reads .ps1
 # files as ANSI when they have no BOM, so keep this file accent-free.)
 #
 # Usage: start the server (npm run dev / npm start) then:

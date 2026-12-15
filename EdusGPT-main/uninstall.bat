@@ -1,6 +1,6 @@
 @echo off
 setlocal enabledelayedexpansion
-title EdusGPT - Trinh Don Dep va Go Cai Dat
+title NarraEdu - Trinh Don Dep va Go Cai Dat
 
 cd /d "%~dp0"
 
@@ -48,7 +48,7 @@ if "%CLI_ACT%"=="4" (
 cls
 echo.
 echo  !C_CYAN!======================================================!C_RESET!
-echo    !C_BOLD!!C_WHITE!EdusGPT!C_RESET!  !C_GRAY!^|!C_RESET!  !C_CYAN!Trinh Don Dep va Go Cai Dat!C_RESET!
+echo    !C_BOLD!!C_WHITE!NarraEdu!C_RESET!  !C_GRAY!^|!C_RESET!  !C_CYAN!Trinh Don Dep va Go Cai Dat!C_RESET!
 echo  !C_CYAN!======================================================!C_RESET!
 echo.
 echo  !C_WHITE!Vui long chon thao tac ban muon thuc hien:!C_RESET!

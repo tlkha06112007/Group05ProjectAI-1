@@ -1663,7 +1663,7 @@ export function buildStandaloneHtml({ lesson, audios, karaoke }: StandaloneHtmlO
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>${escapeHtml(lesson.title)} · EdusGPT</title>
+<title>${escapeHtml(lesson.title)} · NarraEdu</title>
 <style>${CSS}${theme}${katexCss()}</style>
 </head>
 <body>

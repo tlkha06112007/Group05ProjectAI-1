@@ -1,10 +1,10 @@
-﻿<#
+<#
 .SYNOPSIS
-    Cài Antigravity CLI (binary "agy") cho EdusGPT.
+    Cài Antigravity CLI (binary "agy") cho NarraEdu.
 
 .DESCRIPTION
     Antigravity CLI là agent chạy trên máy bạn, không cần API key. Sau khi cài,
-    bạn đăng nhập MỘT LẦN (interactive), rồi EdusGPT gọi nó ở chế độ headless.
+    bạn đăng nhập MỘT LẦN (interactive), rồi NarraEdu gọi nó ở chế độ headless.
 
     Script này chỉ cài binary và kiểm tra `agy --version`. Bước đăng nhập phải
     làm tay vì cần trình duyệt/interactive terminal.
@@ -43,7 +43,7 @@ function Get-CommandPath([string]$Name) {
 }
 
 Write-Host ''
-Write-Host '== Antigravity CLI cho EdusGPT ==' -ForegroundColor Cyan
+Write-Host '== Antigravity CLI cho NarraEdu ==' -ForegroundColor Cyan
 Write-Host ''
 
 # --- 1. Đã có sẵn? -------------------------------------------------------------

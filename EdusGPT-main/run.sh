@@ -1,12 +1,12 @@
 #!/bin/sh
-# EdusGPT - launcher cho macOS / Linux.
+# NarraEdu - launcher cho macOS / Linux.
 # Tren Windows dung run.bat.
 set -e
 cd "$(dirname "$0")"
 
 echo ""
 echo " ======================================================"
-echo "   EdusGPT  |  GSAP + Three.js + Gemini"
+echo "   NarraEdu  |  GSAP + Three.js + Gemini"
 echo " ======================================================"
 echo ""
 
