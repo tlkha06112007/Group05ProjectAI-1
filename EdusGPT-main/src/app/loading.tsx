@@ -42,8 +42,8 @@ export default function Loading() {
 
       <p className="mt-2 text-xs text-mist-400 font-mono">
         {isVi
-          ? "EdusGPT · Trình phát bài giảng tương tác thông minh"
-          : "EdusGPT · Smart Interactive Lesson Player"}
+          ? "NarraEdu · Trình phát bài giảng tương tác thông minh"
+          : "NarraEdu · Smart Interactive Lesson Player"}
       </p>
     </div>
   );

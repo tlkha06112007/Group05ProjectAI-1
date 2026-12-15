@@ -101,7 +101,7 @@ export function SiteHeader() {
     <>
       <header className="sticky top-0 z-50 border-b border-ink-800/80 bg-ink-950/95 backdrop-blur-xl shadow-xs transition-all">
         <div className="flex h-16 items-center justify-between gap-3 px-3 sm:px-5">
-          {/* Left: Hamburger Menu Button + EdusGPT Brand Logo (YouTube style) */}
+          {/* Left: Hamburger Menu Button + NarraEdu Brand Logo (YouTube style) */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <button
               type="button"
@@ -120,14 +120,14 @@ export function SiteHeader() {
             >
               <img
                 src="/logo.png"
-                alt="Logo EdusGPT"
+                alt="Logo NarraEdu"
                 width={34}
                 height={34}
-                className="h-8.5 w-8.5 rounded-xl object-cover shadow-sm ring-1 ring-ink-700/60"
+                className="h-8.5 w-8.5 rounded-xl bg-white object-cover shadow-sm ring-1 ring-ink-700/60"
               />
               <span className="flex items-center gap-1.5 leading-tight">
                 <span className="text-base font-extrabold tracking-tight text-mist-50 sm:text-lg">
-                  EdusGPT
+                  Narra<span className="text-brand-500">Edu</span>
                 </span>
                 <span className="rounded bg-sky-500/15 border border-sky-500/30 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">
                   AI
@@ -201,13 +201,13 @@ export function SiteHeader() {
               >
                 <img
                   src="/logo.png"
-                  alt="EdusGPT Logo"
+                  alt="NarraEdu Logo"
                   width={28}
                   height={28}
-                  className="h-7 w-7 rounded-lg object-cover"
+                  className="h-7 w-7 rounded-lg bg-white object-cover ring-1 ring-ink-700/40"
                 />
                 <span className="text-base font-bold tracking-tight text-mist-50">
-                  EdusGPT
+                  Narra<span className="text-brand-500">Edu</span>
                 </span>
               </Link>
             </div>

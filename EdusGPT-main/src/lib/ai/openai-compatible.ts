@@ -541,7 +541,7 @@ function chat(
       // OpenRouter reads these for attribution on its dashboard. The other
       // vendors ignore unknown headers, so they ride along harmlessly.
       "HTTP-Referer": "http://localhost:3000",
-      "X-Title": "EdusGPT",
+      "X-Title": "NarraEdu",
     },
     body: JSON.stringify(body),
     cache: "no-store",

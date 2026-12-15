@@ -1,10 +1,10 @@
 @echo off
 chcp 65001 >nul
 setlocal enabledelayedexpansion
-title EdusGPT - one click launcher
+title NarraEdu - one click launcher
 
 rem ============================================================
-rem  EdusGPT - cham 1 lan, chay tren localhost:3000
+rem  NarraEdu - cham 1 lan, chay tren localhost:3000
 rem
 rem  File nay tu kiem tra va TU TAI het thu thieu truoc khi chay:
 rem    - Node.js 22+      (ban portable, nem vao .runtime\node)
@@ -49,7 +49,7 @@ set "VOICE=vi_VN-vais1000-medium"
 
 echo.
 echo  !C_CYAN!======================================================!C_RESET!
-echo    !C_BOLD!!C_WHITE!EdusGPT!C_RESET!  !C_GRAY!^|!C_RESET!  !C_CYAN!Giang bai AI chay ngay tren may!C_RESET!
+echo    !C_BOLD!!C_WHITE!NarraEdu!C_RESET!  !C_GRAY!^|!C_RESET!  !C_CYAN!Giang bai AI chay ngay tren may!C_RESET!
 echo  !C_CYAN!======================================================!C_RESET!
 echo.
 

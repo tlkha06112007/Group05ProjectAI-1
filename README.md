@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="EdusGPT-main/public/logo.png" width="120" alt="EdusGPT logo" />
+  <img src="EdusGPT-main/public/logo.png" width="120" alt="NarraEdu logo" />
 </p>
 
-<h1 align="center">EdusGPT</h1>
+<h1 align="center">NarraEdu</h1>
 
 <p align="center">
   <strong>Turn any topic or study document into an interactive, narrated learning deck —</strong><br />
@@ -26,11 +26,11 @@
 
 ## 🎬 Product Showcase Video (`intro.mp4`)
 
-Watch the official 30-second product tour showcasing the complete EdusGPT ecosystem:
+Watch the official 30-second product tour showcasing the complete NarraEdu ecosystem:
 
 <div align="center">
   <a href="EdusGPT-main/public_html/video/intro.mp4" target="_blank" title="Click to watch the full 60 FPS HD Video with sound">
-    <img src="EdusGPT-main/public_html/assets/intro-preview.gif" alt="EdusGPT Product Tour Preview" width="100%" style="max-width: 880px; border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.5); border: 1px solid #334155;" />
+    <img src="EdusGPT-main/public_html/assets/intro-preview.gif" alt="NarraEdu Product Tour Preview" width="100%" style="max-width: 880px; border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.5); border: 1px solid #334155;" />
   </a>
   <p align="center">
     🎬 <b><a href="EdusGPT-main/public_html/video/intro.mp4">▶️ Click Here to Watch / Download the Full 60 FPS Video with Sound (intro.mp4)</a></b> &nbsp;•&nbsp; 
@@ -40,18 +40,18 @@ Watch the official 30-second product tour showcasing the complete EdusGPT ecosys
 
 ### ⏱️ Frame-by-Frame Synchronization Breakdown
 
-The intro video was captured and rendered at **60 FPS** in full HD (1920×1080). Every milestone aligns with EdusGPT's core architecture:
+The intro video was captured and rendered at **60 FPS** in full HD (1920×1080). Every milestone aligns with NarraEdu's core architecture:
 
 | Timestamp | Frame Ref | Visual Segment | Technical Capability & System Architecture |
 |:---:|:---:|:---|:---|
-| **`00:00 - 00:02.4`** | `frame_01` | `// 01 - hook` | **The EdusGPT Mascot Teacher**: Pixel-dithered robot tutor welcoming the learner with a modern editorial aesthetic. |
+| **`00:00 - 00:02.4`** | `frame_01` | `// 01 - hook` | **The NarraEdu Mascot Teacher**: Pixel-dithered robot tutor welcoming the learner with a modern editorial aesthetic. |
 | **`00:02.4 - 00:05.0`** | `frame_04` | `// 02 - capabilities` | **AI Studio (`/studio`)**: Generates structured, multi-sensory slides from attached PDFs, DOCX, textbooks, or custom prompts via two-stage streaming. |
 | **`00:05.0 - 00:09.0`** | `frame_07` | `// 03 - interactive deck` | **Interactive Lesson Player (`/lesson`)**: Turns lessons into responsive live decks with word-level karaoke subtitles and millisecond-accurate seek bar. |
 | **`00:09.0 - 00:12.0`** | `frame_10` | `// 04a - 3D flashcards` | **Active Recall Flashcards (`/flashcard`)**: 3D spatial cards with flip animation, formula zoom, and spaced repetition keyboard shortcuts. |
 | **`00:12.0 - 00:15.0`** | `frame_12` | `// 04b - real-time quiz` | **In-Slide Practice Checkpoints (`/quiz`)**: Multi-question quiz banks with instant feedback, scoring, and step-by-step explanations that gate slide progression. |
 | **`00:15.0 - 00:21.2`** | `frame_18` | `// 05 - orchestrated` | **The Bento Architecture**: Full orchestration dashboard featuring the 60 FPS timeline player, On-Air AI tutor, KaTeX AST math pipeline, and Single HTML exporter. |
 | **`00:21.2 - 00:25.0`** | `frame_23` | `// 06 - flow` | **"You teach. We deliver."**: Zero cloud database, zero telemetry, local-first storage with military-grade Chinese-Latin cryptographic vault. |
-| **`00:25.0 - 00:30.0`** | `frame_28` | `// 07 - outro & CTA` | **EdusGPT Ecosystem**: "Interactive learning decks that you deserve." 100% free, open-source, and offline-capable. |
+| **`00:25.0 - 00:30.0`** | `frame_28` | `// 07 - outro & CTA` | **NarraEdu Ecosystem**: "Interactive learning decks that you deserve." 100% free, open-source, and offline-capable. |
 
 ---
 
@@ -61,7 +61,7 @@ The intro video was captured and rendered at **60 FPS** in full HD (1920×1080).
 - 📐 **Full KaTeX Math Rendering Pipeline**: Formulas in `$ ... $` and `$$ ... $$` render beautifully across slides, multi-question quizzes, answer choices, and tutor chats. Supports nested roots, complex fractions, and long systems up to 1,000 characters without truncation.
 - 🧩 **Multi-Question Quiz Bank Gates**: In-slide practice gates with active feedback, score tracking, and detailed explanations that pause the presentation until answered. Long courses (45–60 min) include comprehensive 25+ question banks per lesson.
 - 🎴 **Active Recall 3D Flashcards**: Spatial cards with audio narration, formula zoom, and spaced-repetition keybindings (`Space` to flip, `←` / `→` to navigate).
-- 🔐 **Chinese-Latin Dual Cipher Vault**: Proprietary high-security encryption (`EDUS_ZH_LATIN_CIPHER_V1`) for all stored courses and audio caches in `data/`, pairing AES-256-GCM with interleaved CJK ideographic glyph transposition. Only EdusGPT can read and write course files.
+- 🔐 **Chinese-Latin Dual Cipher Vault**: Proprietary high-security encryption (`EDUS_ZH_LATIN_CIPHER_V1`) for all stored courses and audio caches in `data/`, pairing AES-256-GCM with interleaved CJK ideographic glyph transposition. Only NarraEdu can read and write course files.
 - ⚙️ **Library Management & Storage Optimizer**: Integrated settings modal on each course card in `/library`:
   - **Storage Optimizer (Trim)**: Strips heavy audio clips and narration slides to reclaim up to 90% disk space while strictly preserving high-value Quiz banks and Flashcards.
   - **Safe Trash & Permanent Deletion**: Choose between moving courses to `data/temp_delete/` for easy recovery or permanent destruction.
@@ -135,7 +135,7 @@ powershell -ExecutionPolicy Bypass -File scripts/smoke-test.ps1
 
 ## 🔑 AI Providers & API Keys
 
-Open `/setup` in your browser. EdusGPT supports two primary modes:
+Open `/setup` in your browser. NarraEdu supports two primary modes:
 
 1. **Cloud APIs (OpenAI-Compatible)**:
    - **Groq** (`console.groq.com`): Ultra-fast inference with Llama 3.3 70B.
@@ -215,7 +215,7 @@ Open `/lesson` to view any generated course:
 
 ## 🧪 Quality Verification Suite
 
-EdusGPT enforces strict continuous verification before any release:
+NarraEdu enforces strict continuous verification before any release:
 
 ```bash
 # Run complete verification suite (7 checks + strict typecheck)

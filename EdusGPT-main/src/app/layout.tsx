@@ -14,14 +14,14 @@ import { TutorialTour } from "@/components/tutorial/TutorialTour";
 
 export const metadata: Metadata = {
   title: {
-    default: "EdusGPT: a lesson player you can scrub second by second",
-    template: "%s · EdusGPT",
+    default: "NarraEdu: a lesson player you can scrub second by second",
+    template: "%s · NarraEdu",
   },
   description:
     "Lessons become a timeline you can scrub forward and back, with a spoken voice-over and captions that follow along. Trình phát bài giảng tua từng giây, có giọng đọc và phụ đề chạy theo.",
-  applicationName: "EdusGPT",
+  applicationName: "NarraEdu",
   keywords: [
-    "edusgpt",
+    "narraedu",
     "bài giảng",
     "trình phát bài giảng",
     "lesson player",

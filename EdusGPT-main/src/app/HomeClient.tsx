@@ -95,7 +95,7 @@ const COPY = {
     homeCtaPlayerLink: "AI Studio (/studio)",
     homeCtaStep2End: "",
     homeCtaButton: "Explore Lesson Library",
-    welcomeTitle: "Welcome to EdusGPT",
+    welcomeTitle: "Welcome to NarraEdu",
     welcomeLead: "The next-generation interactive AI lesson studio. Video slides, 24/7 AI tutor, and interactive quizzes ready on your device.",
     welcomeDontShow: "Do not show Overview next time (Go straight to Library on startup)",
     welcomeGoLibrary: "Open Lesson Library",
@@ -161,7 +161,7 @@ const COPY = {
     homeCtaPlayerLink: "Soạn bài AI (/studio)",
     homeCtaStep2End: "",
     homeCtaButton: "Vào Thư viện học ngay",
-    welcomeTitle: "Chào mừng bạn đến với EdusGPT",
+    welcomeTitle: "Chào mừng bạn đến với NarraEdu",
     welcomeLead: "Nền tảng bài giảng AI tương tác thông minh với Trợ giảng AI 24/7 và hệ thống trình phát timeline mượt mà.",
     welcomeDontShow: "Không xuất hiện lần sau (Mặc định vào thẳng Thư viện bài giảng)",
     welcomeGoLibrary: "Vào Thư viện bài giảng",
@@ -587,16 +587,16 @@ export default function HomeClient() {
             <div className="flex items-center gap-3.5 mb-4">
               <img
                 src="/logo.png"
-                alt="EdusGPT Logo"
+                alt="NarraEdu Logo"
                 width={48}
                 height={48}
-                className="h-12 w-12 shrink-0 rounded-2xl object-cover shadow-lg border border-ink-700/60"
+                className="h-12 w-12 shrink-0 rounded-2xl bg-white object-cover shadow-lg border border-ink-700/60"
               />
               <div>
                 <h3 className="text-lg font-bold tracking-tight text-mist-50">
                   {t.welcomeTitle}
                 </h3>
-                <p className="text-xs text-mist-400">EdusGPT · AI Lesson Studio</p>
+                <p className="text-xs text-mist-400">NarraEdu · AI Lesson Studio</p>
               </div>
             </div>
 

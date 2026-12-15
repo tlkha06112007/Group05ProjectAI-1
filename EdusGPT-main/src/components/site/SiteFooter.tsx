@@ -50,12 +50,14 @@ export function SiteFooter() {
           <div className="flex items-center gap-2.5">
             <img
               src="/logo.png"
-              alt="Logo EdusGPT"
+              alt="Logo NarraEdu"
               width={36}
               height={36}
-              className="h-9 w-9 rounded-xl object-cover"
+              className="h-9 w-9 rounded-xl bg-white object-cover ring-1 ring-ink-700/40"
             />
-            <span className="text-sm font-bold text-mist-50">EdusGPT</span>
+            <span className="text-sm font-bold text-mist-50">
+              Narra<span className="text-brand-500">Edu</span>
+            </span>
           </div>
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-mist-400">
             {t.tagline}
@@ -85,7 +87,7 @@ export function SiteFooter() {
 
       <div className="border-t border-ink-800/80">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-5 text-xs text-mist-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <p>© {new Date().getFullYear()} EdusGPT · {t.runsLocally}</p>
+          <p>© {new Date().getFullYear()} NarraEdu · {t.runsLocally}</p>
         </div>
       </div>
     </footer>

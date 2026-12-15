@@ -482,7 +482,10 @@ export function FolderSection({
   };
 
   return (
-    <section className="space-y-4 rounded-2xl border border-ink-800 bg-ink-900/50 p-4 sm:p-5">
+    <section
+      data-tour="library-folders"
+      className="space-y-4 rounded-2xl border border-ink-800 bg-ink-900/50 p-4 sm:p-5"
+    >
       {/* Header row */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>

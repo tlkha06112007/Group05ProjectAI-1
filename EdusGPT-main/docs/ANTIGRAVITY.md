@@ -1,4 +1,4 @@
-# Antigravity CLI — provider chạy ngầm cho EdusGPT
+# Antigravity CLI — provider chạy ngầm cho NarraEdu
 
 Gemini miễn phí chỉ 20 lượt/ngày. Antigravity CLI là **agent chạy trên máy bạn**:
 app gọi `agy` ở chế độ headless, không tốn quota lượt nào, và nhờ vậy nó đọc được
