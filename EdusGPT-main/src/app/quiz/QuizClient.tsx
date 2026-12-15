@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -17,13 +17,39 @@ import {
   Plus,
   Shuffle,
   Trash2,
+  Languages,
 } from "lucide-react";
 import "katex/dist/katex.min.css";
-import type { Lesson, QuizSet } from "@/lib/lesson/types";
+import type { Lesson, QuizQuestion, QuizSet } from "@/lib/lesson/types";
+import type { LessonFolder } from "@/lib/lesson/folder-types";
 import { SAMPLE_LESSON } from "@/lib/lesson/sample-lesson";
 import { cleanQuizExplanation, extractQuizSetsOf, sanitizeQuizQuestion, shuffleQuizQuestions } from "@/lib/lesson/quiz";
-import { useCopy } from "@/i18n/provider";
+import { readStoredLang, useCopy, useLang } from "@/i18n/provider";
 import { InlineText } from "@/components/player/InlineText";
+import { GeneratingModal } from "@/components/player/GeneratingModal";
+
+const VI_ACCENT_REGEX =
+  /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+
+function detectQuizSetLanguage(
+  quizSet: QuizSet | null,
+  preferredLang?: "en" | "vi",
+): "en" | "vi" | null {
+  if (!quizSet || !Array.isArray(quizSet.questions) || quizSet.questions.length === 0) {
+    return null;
+  }
+  if (preferredLang && quizSet.translations?.[preferredLang]?.questions?.length) {
+    return preferredLang;
+  }
+  if (quizSet.language === "en" || quizSet.language === "vi") {
+    return quizSet.language;
+  }
+  const sample = quizSet.questions
+    .slice(0, 5)
+    .map((q) => `${q.question} ${q.options.map((o) => o.text).join(" ")}`)
+    .join(" ");
+  return VI_ACCENT_REGEX.test(sample) ? "vi" : "en";
+}
 
 interface FlatQuizQuestion {
   id: string;
@@ -37,11 +63,16 @@ interface FlatQuizQuestion {
   }>;
 }
 
-function buildShuffledQuizQuestions(quizSet: QuizSet | null, language?: string): FlatQuizQuestion[] {
-  if (!quizSet || !Array.isArray(quizSet.questions)) return [];
-  const sanitized = quizSet.questions.map((q, idx) => sanitizeQuizQuestion(q, idx + 1, language));
-  const shuffled = shuffleQuizQuestions(sanitized);
-  return shuffled.map((q, idx) => ({
+function buildQuizQuestions(
+  quizSet: QuizSet | null,
+  sourceQuestions: QuizQuestion[],
+  language?: string,
+  shouldShuffle = false,
+): FlatQuizQuestion[] {
+  if (!quizSet || !Array.isArray(sourceQuestions) || sourceQuestions.length === 0) return [];
+  const sanitized = sourceQuestions.map((q, idx) => sanitizeQuizQuestion(q, idx + 1, language));
+  const ordered = shouldShuffle ? shuffleQuizQuestions(sanitized) : sanitized;
+  return ordered.map((q, idx) => ({
     id: `${quizSet.id}-q-${idx + 1}`,
     index: idx + 1,
     question: q.question,
@@ -105,6 +136,10 @@ const COPY = {
     deleteQuizBtn: "Delete quiz",
     cancelBtn: "Cancel",
     deletingQuiz: "Deleting…",
+    langMismatchNotice: "This quiz set has not been translated into English yet. Translate this set once to switch between languages anytime.",
+    translateQuizBtn: "Translate to English",
+    translatingQuizBtn: "Translating…",
+    langMismatchAction: "Create new set",
   },
   vi: {
     backToLesson: "Quay lại bài giảng",
@@ -155,17 +190,25 @@ const COPY = {
     deleteQuizBtn: "Xóa bộ Quiz",
     cancelBtn: "Hủy",
     deletingQuiz: "Đang xóa…",
+    langMismatchNotice: "Bộ đề này chưa có bản dịch Tiếng Việt. Hãy dịch bộ đề này 1 lần để chuyển đổi qua lại tức thì.",
+    translateQuizBtn: "Dịch sang Tiếng Việt",
+    translatingQuizBtn: "Đang dịch…",
+    langMismatchAction: "Tạo bộ mới",
   },
 };
 
 interface QuizClientProps {
   courseId: string | null;
+  folderId?: string | null;
   initialSetId?: string | null;
 }
 
-export function QuizClient({ courseId, initialSetId = null }: QuizClientProps) {
+export function QuizClient({ courseId, folderId = null, initialSetId = null }: QuizClientProps) {
   const t = useCopy(COPY);
+  const lang = useLang();
   const [lesson, setLesson] = useState<Lesson | null>(null);
+  const [folder, setFolder] = useState<LessonFolder | null>(null);
+  const [folderLessonCount, setFolderLessonCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, string>>({});
   const [submitted, setSubmitted] = useState(false);
@@ -175,16 +218,51 @@ export function QuizClient({ courseId, initialSetId = null }: QuizClientProps) {
   const [shuffleSeed, setShuffleSeed] = useState(0);
   const [questionCount, setQuestionCount] = useState<number>(10);
   const [generating, setGenerating] = useState(false);
+  const [translating, setTranslating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const handleCancelGeneration = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+  }, []);
   const [deleteTargetSet, setDeleteTargetSet] = useState<QuizSet | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  // Load lesson
+  // Load lesson or folder
   useEffect(() => {
     let cancelled = false;
     const fetchCourse = async () => {
       setLoading(true);
       try {
+        if (folderId) {
+          const res = await fetch(`/api/folders?id=${encodeURIComponent(folderId)}`, {
+            cache: "no-store",
+          });
+          if (res.ok) {
+            const data = (await res.json()) as {
+              folder?: LessonFolder;
+              lessons?: Lesson[];
+            };
+            if (!cancelled && data.folder) {
+              setFolder(data.folder);
+              setFolderLessonCount(Array.isArray(data.lessons) ? data.lessons.length : data.folder.courseIds.length);
+              setLesson(null);
+              setLoading(false);
+              return;
+            }
+          }
+          if (!cancelled) {
+            setFolder(null);
+            setLesson(null);
+            setLoading(false);
+          }
+          return;
+        }
+
+        setFolder(null);
+        setFolderLessonCount(0);
+
         if (!courseId) {
           // If no courseId specified, try to fetch the latest course from /api/courses
           const listRes = await fetch("/api/courses?limit=1", { cache: "no-store" });
@@ -235,21 +313,22 @@ export function QuizClient({ courseId, initialSetId = null }: QuizClientProps) {
     return () => {
       cancelled = true;
     };
-  }, [courseId]);
+  }, [courseId, folderId]);
 
   // Timer
   useEffect(() => {
-    if (submitted || loading || !lesson) return;
+    if (submitted || loading || (!lesson && !folder)) return;
     const interval = window.setInterval(() => {
       setElapsedSeconds((sec) => sec + 1);
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [submitted, loading, lesson]);
+  }, [submitted, loading, lesson, folder]);
 
   const quizSets = useMemo(() => {
+    if (folder) return folder.quizSets ?? [];
     if (!lesson) return [];
     return extractQuizSetsOf(lesson);
-  }, [lesson]);
+  }, [folder, lesson]);
 
   useEffect(() => {
     if (quizSets.length === 0) {
@@ -268,10 +347,23 @@ export function QuizClient({ courseId, initialSetId = null }: QuizClientProps) {
     return quizSets.find((s) => s.id === activeSetId) ?? quizSets[0];
   }, [quizSets, activeSetId]);
 
+  const detectedSetLanguage = useMemo(
+    () => detectQuizSetLanguage(activeQuizSet, lang),
+    [activeQuizSet, lang],
+  );
+  const contentLanguage =
+    detectedSetLanguage ?? (folder ? folder.language || lang : lesson?.language || lang);
+  const hasLanguageMismatch = Boolean(detectedSetLanguage && detectedSetLanguage !== lang);
+
+  const activeQuestionsSource = useMemo(() => {
+    if (!activeQuizSet) return [];
+    const cached = activeQuizSet.translations?.[lang]?.questions;
+    return cached && cached.length > 0 ? cached : activeQuizSet.questions;
+  }, [activeQuizSet, lang]);
+
   const questions = useMemo(() => {
-    void shuffleSeed;
-    return buildShuffledQuizQuestions(activeQuizSet, lesson?.language);
-  }, [activeQuizSet, lesson?.language, shuffleSeed]);
+    return buildQuizQuestions(activeQuizSet, activeQuestionsSource, contentLanguage, shuffleSeed > 0);
+  }, [activeQuizSet, activeQuestionsSource, contentLanguage, shuffleSeed]);
 
   const answeredCount = Object.keys(selectedAnswers).length;
 
@@ -281,76 +373,161 @@ export function QuizClient({ courseId, initialSetId = null }: QuizClientProps) {
     setSelectedAnswers({});
     setSubmitted(false);
     setElapsedSeconds(0);
-    setShuffleSeed((s) => s + 1);
+    setShuffleSeed(0);
   };
 
   const handleGenerateQuizSet = useCallback(async () => {
-    if (!lesson?.id || generating) return;
+    if (generating) return;
+    if (!folder?.id && !lesson?.id) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
     setGenerating(true);
     setGenError(null);
+    const effectiveLanguage = readStoredLang() ?? lang;
     try {
-      const response = await fetch("/api/courses/quiz", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          courseId: lesson.id,
-          questionCount,
-        }),
-      });
+      const response = folder?.id
+        ? await fetch("/api/folders/quiz", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              folderId: folder.id,
+              questionCount,
+              language: effectiveLanguage,
+            }),
+          })
+        : await fetch("/api/courses/quiz", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              courseId: lesson!.id,
+              questionCount,
+              language: effectiveLanguage,
+            }),
+          });
       const payload = (await response.json()) as {
         error?: string;
         lesson?: Lesson;
+        folder?: LessonFolder;
         quizSet?: QuizSet;
       };
-      if (!response.ok || !payload.lesson) {
+      if (!response.ok || (!payload.lesson && !payload.folder)) {
         throw new Error(payload.error || "Không thể tạo bộ Quiz mới.");
       }
-      setLesson(payload.lesson);
+      if (payload.folder) setFolder(payload.folder);
+      if (payload.lesson) setLesson(payload.lesson);
       if (payload.quizSet?.id) {
         setActiveSetId(payload.quizSet.id);
+        const baseParam = folder?.id
+          ? `f=${encodeURIComponent(folder.id)}`
+          : `c=${encodeURIComponent(lesson!.id)}`;
+        window.history.replaceState(
+          null,
+          "",
+          `/quiz?${baseParam}&set=${encodeURIComponent(payload.quizSet.id)}`,
+        );
       }
       setSelectedAnswers({});
       setSubmitted(false);
       setElapsedSeconds(0);
-      setShuffleSeed((s) => s + 1);
+      setShuffleSeed(0);
     } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
       setGenError(err instanceof Error ? err.message : String(err));
     } finally {
+      if (abortRef.current === controller) abortRef.current = null;
       setGenerating(false);
     }
-  }, [generating, lesson?.id, questionCount]);
+  }, [folder?.id, generating, lang, lesson, questionCount]);
 
-  const handleDeleteQuizSet = useCallback(async () => {
-    if (!lesson?.id || !deleteTargetSet || deleting) return;
-    setDeleting(true);
+  const handleTranslateQuizSet = useCallback(async () => {
+    if (generating || translating || !activeQuizSet) return;
+    if (!folder?.id && !lesson?.id) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setTranslating(true);
     setGenError(null);
+    const targetLanguage = readStoredLang() ?? lang;
     try {
-      const response = await fetch(
-        `/api/courses/quiz?courseId=${encodeURIComponent(lesson.id)}&quizSetId=${encodeURIComponent(deleteTargetSet.id)}`,
-        { method: "DELETE" },
-      );
+      const response = folder?.id
+        ? await fetch("/api/folders/quiz/translate", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              folderId: folder.id,
+              quizSetId: activeQuizSet.id,
+              targetLanguage,
+            }),
+          })
+        : await fetch("/api/courses/quiz/translate", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              courseId: lesson!.id,
+              quizSetId: activeQuizSet.id,
+              targetLanguage,
+            }),
+          });
       const payload = (await response.json()) as {
         error?: string;
         lesson?: Lesson;
+        folder?: LessonFolder;
       };
-      if (!response.ok || !payload.lesson) {
+      if (!response.ok || (!payload.lesson && !payload.folder)) {
+        throw new Error(payload.error || "Không thể dịch bộ Quiz.");
+      }
+      if (payload.folder) setFolder(payload.folder);
+      if (payload.lesson) setLesson(payload.lesson);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
+      setGenError(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (abortRef.current === controller) abortRef.current = null;
+      setTranslating(false);
+    }
+  }, [activeQuizSet, folder?.id, generating, lang, lesson, translating]);
+
+  const handleDeleteQuizSet = useCallback(async () => {
+    if (!deleteTargetSet || deleting) return;
+    if (!folder?.id && !lesson?.id) return;
+    setDeleting(true);
+    setGenError(null);
+    try {
+      const url = folder?.id
+        ? `/api/folders/quiz?folderId=${encodeURIComponent(folder.id)}&quizSetId=${encodeURIComponent(deleteTargetSet.id)}`
+        : `/api/courses/quiz?courseId=${encodeURIComponent(lesson!.id)}&quizSetId=${encodeURIComponent(deleteTargetSet.id)}`;
+      const response = await fetch(url, { method: "DELETE" });
+      const payload = (await response.json()) as {
+        error?: string;
+        lesson?: Lesson;
+        folder?: LessonFolder;
+      };
+      if (!response.ok || (!payload.lesson && !payload.folder)) {
         throw new Error(payload.error || "Không thể xóa bộ Quiz.");
       }
       const deletedWasActive = activeQuizSet?.id === deleteTargetSet.id;
-      setLesson(payload.lesson);
+      if (payload.folder) setFolder(payload.folder);
+      if (payload.lesson) setLesson(payload.lesson);
       setDeleteTargetSet(null);
       if (deletedWasActive) {
         setSelectedAnswers({});
         setSubmitted(false);
         setElapsedSeconds(0);
-        setShuffleSeed((s) => s + 1);
+        setShuffleSeed(0);
       }
     } catch (err) {
       setGenError(err instanceof Error ? err.message : String(err));
     } finally {
       setDeleting(false);
     }
-  }, [activeQuizSet?.id, deleteTargetSet, deleting, lesson?.id]);
+  }, [activeQuizSet?.id, deleteTargetSet, deleting, folder?.id, lesson]);
 
   const handleSelectOption = (qIdx: number, optId: string) => {
     if (submitted) return;
@@ -419,16 +596,18 @@ export function QuizClient({ courseId, initialSetId = null }: QuizClientProps) {
         <div className="panel p-8">
           <HelpCircle className="mx-auto h-12 w-12 text-brand-400" />
           <h2 className="mt-4 text-lg font-bold text-mist-100">{t.noQuizzesTitle}</h2>
-          {lesson?.title ? (
-            <p className="mt-1 text-xs font-semibold text-brand-300">{lesson.title}</p>
+          {(folder?.name || lesson?.title) ? (
+            <p className="mt-1 text-xs font-semibold text-brand-300">
+              {folder?.name || lesson?.title}
+            </p>
           ) : null}
           <p className="mt-2 text-sm text-mist-400">{t.noQuizzesDesc}</p>
 
-          {lesson?.id ? (
+          {(folder?.id && folderLessonCount > 0) || lesson?.id ? (
             <div className="mt-6 flex flex-col items-center gap-4">
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <span className="text-xs text-mist-400">{t.questionCountLabel}</span>
-                {[5, 10, 15, 20].map((cnt) => (
+                {(folder?.id ? [10, 20, 30, 50] : [5, 10, 15, 20, 25]).map((cnt) => (
                   <button
                     key={cnt}
                     type="button"
@@ -475,6 +654,12 @@ export function QuizClient({ courseId, initialSetId = null }: QuizClientProps) {
             </Link>
           </div>
         </div>
+        <GeneratingModal
+          open={generating}
+          kind="quiz"
+          targetName={folder?.name || lesson?.title}
+          onCancel={handleCancelGeneration}
+        />
       </div>
     );
   }
@@ -505,10 +690,12 @@ export function QuizClient({ courseId, initialSetId = null }: QuizClientProps) {
 
             <div className="min-w-0">
               <h1 className="truncate text-sm font-bold text-mist-50 sm:text-base">
-                {lesson?.title || t.lessonFallback}
+                {folder?.name || lesson?.title || t.lessonFallback}
               </h1>
               <p className="text-[11px] text-mist-400 truncate">
-                {lesson?.subject} {lesson?.grade ? `· ${lesson.grade}` : ""} · {t.questionsCount.replace("{n}", String(questions.length))}
+                {folder
+                  ? `${folderLessonCount} ${lang === "vi" ? "bài học" : "lessons"} · ${t.questionsCount.replace("{n}", String(questions.length))}`
+                  : `${lesson?.subject ?? ""} ${lesson?.grade ? `· ${lesson.grade}` : ""} · ${t.questionsCount.replace("{n}", String(questions.length))}`}
               </p>
             </div>
           </div>
@@ -519,7 +706,16 @@ export function QuizClient({ courseId, initialSetId = null }: QuizClientProps) {
               <span>{formatTimer(elapsedSeconds)}</span>
             </div>
 
-            {lesson?.id ? (
+            {folder?.id ? (
+              <Link
+                href={`/flashcard?f=${encodeURIComponent(folder.id)}`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-brand-500/40 bg-brand-500/10 px-3 py-1.5 text-xs font-semibold text-brand-300 transition-colors hover:border-brand-400 hover:bg-brand-500/20"
+                title={t.goToFlashcardTitle}
+              >
+                <Sparkles className="h-3.5 w-3.5 text-brand-300" />
+                <span className="hidden sm:inline">{t.flashcardBtn}</span>
+              </Link>
+            ) : lesson?.id ? (
               <Link
                 href={`/flashcard?c=${encodeURIComponent(lesson.id)}`}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-brand-500/40 bg-brand-500/10 px-3 py-1.5 text-xs font-semibold text-brand-300 transition-colors hover:border-brand-400 hover:bg-brand-500/20"
@@ -574,9 +770,11 @@ export function QuizClient({ courseId, initialSetId = null }: QuizClientProps) {
             </span>
             {quizSets.map((set) => {
               const active = set.id === activeQuizSet?.id;
-              const label = set.title.includes("(")
-                ? set.title
-                : `${set.title} (${set.questions.length})`;
+              const rawTitle = set.translations?.[lang]?.title || set.title;
+              const qLen = set.translations?.[lang]?.questions?.length || set.questions.length;
+              const label = rawTitle.includes("(")
+                ? rawTitle
+                : `${rawTitle} (${qLen})`;
               return (
                 <div
                   key={set.id}
@@ -614,7 +812,7 @@ export function QuizClient({ courseId, initialSetId = null }: QuizClientProps) {
               onChange={(e) => setQuestionCount(Number(e.target.value))}
               className="rounded-xl border border-ink-700 bg-ink-950/80 px-2.5 py-1.5 text-xs text-mist-200"
             >
-              {[5, 10, 15, 20].map((cnt) => (
+              {(folder?.id ? [10, 20, 30, 50] : [5, 10, 15, 20, 25]).map((cnt) => (
                 <option key={cnt} value={cnt}>
                   {t.questionsCount.replace("{n}", String(cnt))}
                 </option>
@@ -623,7 +821,7 @@ export function QuizClient({ courseId, initialSetId = null }: QuizClientProps) {
             <button
               type="button"
               onClick={() => void handleGenerateQuizSet()}
-              disabled={generating || !lesson?.id}
+              disabled={generating || (!lesson?.id && !(folder?.id && folderLessonCount > 0))}
               className="inline-flex items-center gap-1.5 rounded-xl border border-brand-500/40 bg-brand-500/15 px-3 py-1.5 text-xs font-semibold text-brand-200 transition-colors hover:bg-brand-500/25 disabled:opacity-50"
             >
               {generating ? (
@@ -636,6 +834,35 @@ export function QuizClient({ courseId, initialSetId = null }: QuizClientProps) {
           </div>
           {genError ? <p className="w-full text-xs text-rose-400">{genError}</p> : null}
         </div>
+
+        {hasLanguageMismatch ? (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gold-500/40 bg-gold-500/10 px-4 py-3 text-xs text-mist-100">
+            <span className="flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0 text-gold-400" />
+              <span>{t.langMismatchNotice}</span>
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={generating || translating}
+                onClick={() => void handleTranslateQuizSet()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-brand-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-brand-400 disabled:opacity-50"
+              >
+                <Languages className="h-3.5 w-3.5" />
+                <span>{translating ? t.translatingQuizBtn : t.translateQuizBtn}</span>
+              </button>
+              <button
+                type="button"
+                disabled={generating || translating}
+                onClick={() => void handleGenerateQuizSet()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-ink-600 bg-ink-900/70 px-3 py-1.5 text-xs font-semibold text-mist-200 hover:border-ink-500 hover:bg-ink-800 disabled:opacity-50"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>{t.langMismatchAction}</span>
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Left Column: All Questions (kể hết câu hỏi ra luôn) */}
@@ -874,7 +1101,22 @@ export function QuizClient({ courseId, initialSetId = null }: QuizClientProps) {
                       <Shuffle className="h-3.5 w-3.5 mr-1" />
                       {t.retryQuiz}
                     </button>
-                    {lesson?.id ? (
+                    {folder?.id ? (
+                      <>
+                        <Link
+                          href={`/flashcard?f=${encodeURIComponent(folder.id)}`}
+                          className="btn-ghost w-full text-xs py-2 justify-center rounded-xl border border-brand-500/40 bg-brand-500/10 text-brand-200 block text-center hover:bg-brand-500/20"
+                        >
+                          {t.reviewFlashcards}
+                        </Link>
+                        <Link
+                          href="/library"
+                          className="btn-ghost w-full text-xs py-2 justify-center rounded-xl border border-ink-700 block text-center"
+                        >
+                          {t.backToLibrary}
+                        </Link>
+                      </>
+                    ) : lesson?.id ? (
                       <>
                         <Link
                           href={`/flashcard?c=${encodeURIComponent(lesson.id)}`}
@@ -1034,6 +1276,13 @@ export function QuizClient({ courseId, initialSetId = null }: QuizClientProps) {
           </div>
         </div>
       ) : null}
+      <GeneratingModal
+        open={generating || translating}
+        kind="quiz"
+        mode={translating ? "translate" : "generate"}
+        targetName={folder?.name || lesson?.title}
+        onCancel={handleCancelGeneration}
+      />
     </div>
   );
 }

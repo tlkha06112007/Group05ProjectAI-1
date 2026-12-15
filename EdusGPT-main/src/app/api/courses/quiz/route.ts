@@ -16,6 +16,7 @@ export async function POST(request: NextRequest) {
   let body: {
     courseId?: string;
     questionCount?: number;
+    language?: string;
     title?: string;
     model?: string;
   };
@@ -37,6 +38,9 @@ export async function POST(request: NextRequest) {
       ? Math.min(25, Math.max(3, Math.round(body.questionCount)))
       : 10;
 
+  const targetLanguage =
+    body.language === "en" || body.language === "vi" ? body.language : lesson.language;
+
   try {
     const questions = await generatePostLessonQuizQuestions(
       creds,
@@ -44,25 +48,36 @@ export async function POST(request: NextRequest) {
       questionCount,
       avoidPrompts,
       body.model?.trim() || undefined,
+      targetLanguage,
+      request.signal,
     );
 
     let nextIndex = existingSets.length + 1;
     while (existingSets.some((s) => s.title.includes(`#${nextIndex}`))) {
       nextIndex += 1;
     }
-    const isEn = (lesson.language || "").toLowerCase().startsWith("en");
+    const isEn = (targetLanguage || "").toLowerCase().startsWith("en");
+    const langKey: "en" | "vi" = isEn ? "en" : "vi";
     const defaultTitle = isEn
       ? `Quiz #${nextIndex} (${questions.length} Qs)`
       : `Bộ Quiz #${nextIndex} (${questions.length} câu)`;
+    const finalTitle =
+      typeof body.title === "string" && body.title.trim()
+        ? body.title.trim().slice(0, 120)
+        : defaultTitle;
 
     const newSet: QuizSet = {
       id: `qset-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-      title:
-        typeof body.title === "string" && body.title.trim()
-          ? body.title.trim().slice(0, 120)
-          : defaultTitle,
+      title: finalTitle,
       createdAt: new Date().toISOString(),
+      language: langKey,
       questions,
+      translations: {
+        [langKey]: {
+          title: finalTitle,
+          questions,
+        },
+      },
     };
 
     const updated = coerceLesson({

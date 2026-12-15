@@ -1,17 +1,36 @@
 "use client";
 
-import { useLang, useSetLang, LANG_LABEL, LANGS } from "@/i18n/provider";
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, Globe } from "lucide-react";
+import { useLang, useSetLang, LANG_LABEL, LANGS, type Lang } from "@/i18n/provider";
 
 /**
- * The language switch: two buttons that name themselves in their own script,
- * with the current one pressed.
- *
- * Vietnamese first in the reading order, because the app was written in it and
- * that is the way round people here expect to find their own language.
+ * Single-box language switcher that displays the active language and toggles
+ * a compact, equal-width dropdown menu of remaining languages on click.
  */
 export function LocaleSwitcher({ compact = false }: { compact?: boolean }) {
   const lang = useLang();
   const setLang = useSetLang();
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [open]);
 
   if (compact) {
     const next = lang === "en" ? "vi" : "en";
@@ -27,30 +46,59 @@ export function LocaleSwitcher({ compact = false }: { compact?: boolean }) {
     );
   }
 
+  const otherLangs = LANGS.filter((item) => item !== lang);
+
+  const handleSelect = (next: Lang) => {
+    setLang(next);
+    setOpen(false);
+  };
+
   return (
-    <div
-      role="group"
-      aria-label="Language / Ngôn ngữ"
-      className="inline-flex items-center gap-0.5 rounded-lg border border-ink-700 bg-ink-900/80 p-0.5"
-    >
-      {LANGS.map((item) => {
-        const active = item === lang;
-        return (
-          <button
-            key={item}
-            type="button"
-            onClick={() => setLang(item)}
-            aria-pressed={active}
-            className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-              active
-                ? "bg-brand-500/15 text-brand-200"
-                : "text-mist-400 hover:text-mist-100"
-            }`}
-          >
-            {LANG_LABEL[item].own}
-          </button>
-        );
-      })}
+    <div ref={rootRef} className="relative inline-block">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label="Language / Ngôn ngữ"
+        className={`inline-flex h-8 w-[122px] items-center justify-between gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+          open
+            ? "border-brand-500 bg-ink-900 text-mist-50"
+            : "border-ink-800 bg-ink-850/80 text-mist-100 hover:border-brand-500/60 dark:border-ink-700 dark:bg-ink-900"
+        }`}
+      >
+        <span className="flex items-center gap-1.5 min-w-0">
+          <Globe className="h-3.5 w-3.5 shrink-0 text-brand-400" />
+          <span className="truncate">{LANG_LABEL[lang].own}</span>
+        </span>
+        <ChevronDown
+          className={`h-3.5 w-3.5 shrink-0 text-mist-400 transition-transform duration-150 ${
+            open ? "rotate-180 text-brand-400" : ""
+          }`}
+        />
+      </button>
+
+      {open ? (
+        <div
+          role="listbox"
+          aria-label="Select language / Chọn ngôn ngữ"
+          className="absolute inset-x-0 top-full z-50 mt-1.5 overflow-hidden rounded-lg border border-ink-800 bg-ink-900 p-1 shadow-lg dark:border-ink-700"
+        >
+          {otherLangs.map((item) => (
+            <button
+              key={item}
+              type="button"
+              role="option"
+              aria-selected={false}
+              onClick={() => handleSelect(item)}
+              className="flex w-full items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left text-xs font-medium text-mist-200 transition-colors hover:bg-brand-500/15 hover:text-mist-50"
+            >
+              <Globe className="h-3.5 w-3.5 shrink-0 text-mist-400" />
+              <span className="truncate">{LANG_LABEL[item].own}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

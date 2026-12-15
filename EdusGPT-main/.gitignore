@@ -32,8 +32,10 @@ data/temp_delete/
 /data/tts-settings.json
 /data/ai-settings.json
 
-# Local generated lessons / courses
+# Local generated lessons / courses & study folders
 /data/courses/
+/data/folders/
+/data/folders.json
 
 # Nhung run.bat tai ve: Node.js portable, ffmpeg, Python, venv + piper.
 # Chi la thu muc may, khong phai san pham.

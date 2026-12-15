@@ -14,6 +14,7 @@ import {
   type QuizOption,
   type QuizQuestion,
   type QuizSet,
+  type QuizSetTranslation,
   LESSON_FLASHCARD_CATEGORIES,
   type SceneAccent,
   type SceneKind,
@@ -281,6 +282,42 @@ function coerceQuizQuestions(value: unknown, language: string, limit = 30): Quiz
     .slice(0, limit);
 }
 
+function coerceQuizSetTranslations(
+  value: unknown,
+): Partial<Record<"en" | "vi", QuizSetTranslation>> | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const raw = value as Record<string, unknown>;
+  const out: Partial<Record<"en" | "vi", QuizSetTranslation>> = {};
+  for (const lang of ["en", "vi"] as const) {
+    const entry = raw[lang];
+    if (!entry || typeof entry !== "object") continue;
+    const rec = entry as Record<string, unknown>;
+    const qs = coerceQuizQuestions(rec.questions, lang, 40);
+    if (qs.length === 0) continue;
+    const title = asString(rec.title).slice(0, 140);
+    out[lang] = {
+      ...(title ? { title } : {}),
+      questions: qs,
+    };
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function coerceFlashcardTranslations(
+  value: unknown,
+): Partial<Record<"en" | "vi", LessonFlashcard[]>> | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const raw = value as Record<string, unknown>;
+  const out: Partial<Record<"en" | "vi", LessonFlashcard[]>> = {};
+  for (const lang of ["en", "vi"] as const) {
+    const cards = coerceLessonFlashcards(raw[lang]);
+    if (cards.length > 0) {
+      out[lang] = cards;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 function coerceQuizSets(value: unknown, language: string): QuizSet[] {
   if (!Array.isArray(value)) return [];
   const sets: QuizSet[] = [];
@@ -288,13 +325,17 @@ function coerceQuizSets(value: unknown, language: string): QuizSet[] {
     const rawSet = value[i];
     if (!rawSet || typeof rawSet !== "object") continue;
     const item = rawSet as Record<string, unknown>;
-    const questions = coerceQuizQuestions(item.questions, language, 40);
+    const setLang = item.language === "en" || item.language === "vi" ? item.language : undefined;
+    const questions = coerceQuizQuestions(item.questions, setLang ?? language, 40);
     if (questions.length === 0) continue;
+    const translations = coerceQuizSetTranslations(item.translations);
     sets.push({
       id: asString(item.id).slice(0, 80) || `qset-${i + 1}`,
       title: asString(item.title, `Quiz #${i + 1}`).slice(0, 140),
       createdAt: asString(item.createdAt) || new Date().toISOString(),
+      ...(setLang ? { language: setLang } : {}),
       questions,
+      ...(translations ? { translations } : {}),
     });
   }
   return sets;
@@ -562,6 +603,7 @@ export function coerceLesson(input: unknown): Lesson | null {
   const coercedTags = Array.isArray(raw.tags) ? normalizeCourseTags(raw.tags) : [];
   const coercedQuizSets = coerceQuizSets(raw.quizSets, rawLanguage);
   const coercedFlashcards = coerceLessonFlashcards(raw.flashcards);
+  const coercedFlashcardTranslations = coerceFlashcardTranslations(raw.flashcardTranslations);
 
   const lesson = relayoutLesson({
     id: asString(raw.id) || `lesson-${Date.now().toString(36)}`,
@@ -576,6 +618,9 @@ export function coerceLesson(input: unknown): Lesson | null {
     chapters: cleanStrings(chapters),
     ...(coercedQuizSets.length > 0 ? { quizSets: cleanStrings(coercedQuizSets) } : {}),
     ...(coercedFlashcards.length > 0 ? { flashcards: cleanStrings(coercedFlashcards) } : {}),
+    ...(coercedFlashcardTranslations
+      ? { flashcardTranslations: cleanStrings(coercedFlashcardTranslations) }
+      : {}),
     source: raw.source === "gemini" ? "gemini" : "sample",
     // A theme this build does not know still has to render. The player resolves
     // the id through the registry, so passing an unknown one through is safe and

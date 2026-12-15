@@ -15,6 +15,8 @@ export default async function FlashcardPage({ searchParams }: FlashcardPageProps
   const sp = await searchParams;
   const raw = sp.c;
   const courseId = typeof raw === "string" && raw ? raw : null;
+  const rawFolder = sp.f;
+  const folderId = typeof rawFolder === "string" && rawFolder ? rawFolder : null;
 
-  return <FlashcardClient courseId={courseId} />;
+  return <FlashcardClient courseId={courseId} folderId={folderId} />;
 }

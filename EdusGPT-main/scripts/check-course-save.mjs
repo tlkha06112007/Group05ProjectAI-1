@@ -1,7 +1,7 @@
 // Regression check for course cipher integrity & trailing-garbage resilience.
 //
 // Run with: node --experimental-strip-types --no-warnings scripts/check-course-save.mjs
-import { decryptText, encryptText } from "../src/lib/server/crypto-vault.ts";
+import { decryptText, encryptText, isEncryptedPayload } from "../src/lib/server/crypto-vault.ts";
 
 let failures = 0;
 const check = (label, ok, detail = "") => {
@@ -32,6 +32,29 @@ try {
   rejectedCorrupt = true;
 }
 check("rejects genuine corruption inside cipher payload", rejectedCorrupt);
+
+// --- Folder storage encryption & backwards-compatibility checks ---
+const folderPayload = JSON.stringify({
+  folders: [
+    {
+      id: "fld-sec-1",
+      name: "Ôn tập Chương 1",
+      color: "brand",
+      courseIds: ["lesson-ok-1"],
+      quizSets: [],
+      flashcards: [],
+    },
+  ],
+});
+const encryptedFolders = encryptText(folderPayload);
+check(
+  "folder payload encrypts with cipher header and round-trips",
+  isEncryptedPayload(encryptedFolders) && decryptText(encryptedFolders) === folderPayload,
+);
+check(
+  "legacy plain-text folders payload passes through decryptText for migration",
+  !isEncryptedPayload(folderPayload) && decryptText(folderPayload) === folderPayload,
+);
 
 console.log(failures === 0 ? "\nAll course-save checks passed." : `\n${failures} check(s) FAILED.`);
 process.exit(failures === 0 ? 0 : 1);

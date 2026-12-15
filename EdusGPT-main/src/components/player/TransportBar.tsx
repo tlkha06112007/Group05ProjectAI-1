@@ -296,11 +296,17 @@ export function TransportBar({
               aria-label={t.transportVolume}
               title={`${t.transportVolume} ${Math.round((timebase.muted ? 0 : timebase.volume) * 100)}%`}
               style={{
-                background: `linear-gradient(to right, rgba(255,255,255,0.92) ${Math.round(
-                  (timebase.muted ? 0 : timebase.volume) * 100,
-                )}%, rgba(255,255,255,0.22) ${Math.round(
-                  (timebase.muted ? 0 : timebase.volume) * 100,
-                )}%)`,
+                background: overlay
+                  ? `linear-gradient(to right, rgba(255,255,255,0.92) ${Math.round(
+                      (timebase.muted ? 0 : timebase.volume) * 100,
+                    )}%, rgba(255,255,255,0.22) ${Math.round(
+                      (timebase.muted ? 0 : timebase.volume) * 100,
+                    )}%)`
+                  : `linear-gradient(to right, var(--color-brand-500) ${Math.round(
+                      (timebase.muted ? 0 : timebase.volume) * 100,
+                    )}%, var(--color-ink-700) ${Math.round(
+                      (timebase.muted ? 0 : timebase.volume) * 100,
+                    )}%)`,
               }}
               className="player-range m-0 block w-20"
             />
@@ -406,7 +412,17 @@ export function TransportBar({
             aria-label={showSubtitles ? t.transportSubtitlesOn : t.transportSubtitlesOff}
             aria-pressed={showSubtitles}
           >
-            <Captions className={`h-[18px] w-[18px] ${showSubtitles ? "text-white" : "text-white/55"}`} />
+            <Captions
+              className={`h-[18px] w-[18px] ${
+                overlay
+                  ? showSubtitles
+                    ? "text-white"
+                    : "text-white/55"
+                  : showSubtitles
+                    ? "text-brand-500"
+                    : "text-mist-400"
+              }`}
+            />
             {showSubtitles ? (
               <span className="absolute bottom-1 left-1/2 h-[2px] w-3.5 -translate-x-1/2 rounded-full bg-sky-400" />
             ) : null}

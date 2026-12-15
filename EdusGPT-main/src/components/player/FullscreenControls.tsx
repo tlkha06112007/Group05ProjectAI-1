@@ -232,7 +232,7 @@ export function FullscreenControls({
                     wake();
                   }}
                   className={`block w-full px-5 py-1.5 text-left font-mono text-xs transition-colors hover:bg-white/15 ${
-                    rate === timebase.rate ? "text-brand-300" : "text-white/80"
+                    rate === timebase.rate ? "font-bold text-sky-400" : "text-white/80"
                   }`}
                 >
                   {rate}×

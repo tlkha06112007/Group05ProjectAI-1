@@ -429,6 +429,26 @@ export function GsapSlideStage({
 
       const sceneIndex = sceneIndexAt(lesson, time);
       const scene = lesson.scenes[sceneIndex];
+      if (!meta.playing && scene && Math.abs(time - scene.start) < 0.05) {
+        const sceneEl = stageRef.current?.querySelectorAll<HTMLElement>("[data-scene]")[sceneIndex];
+        if (sceneEl) {
+          const gsap = ensureGsap();
+          const targets = sceneEl.querySelectorAll(
+            ".scene-card, .scene-title, .scene-sub, .scene-bullet, .scene-step, .scene-formula, .scene-table",
+          );
+          if (targets.length > 0) {
+            gsap.set(targets, {
+              x: 0,
+              y: 0,
+              yPercent: 0,
+              scale: 1,
+              rotationY: 0,
+              opacity: 1,
+              filter: "blur(0px)",
+            });
+          }
+        }
+      }
       if (scene) {
         const offset = Math.max(0, time - scene.start);
         if (!meta.playing) {

@@ -264,12 +264,19 @@ export interface QuizQuestion {
   options: QuizOption[];
 }
 
+export interface QuizSetTranslation {
+  title?: string;
+  questions: QuizQuestion[];
+}
+
 /** A standalone quiz set attached to a lesson (generated post-creation). */
 export interface QuizSet {
   id: string;
   title: string;
   createdAt: string;
+  language?: "en" | "vi";
   questions: QuizQuestion[];
+  translations?: Partial<Record<"en" | "vi", QuizSetTranslation>>;
 }
 
 export const LESSON_FLASHCARD_CATEGORIES = [
@@ -569,6 +576,8 @@ export interface Lesson {
   quizSets?: QuizSet[];
   /** Post-creation AI flashcards saved for this lesson. */
   flashcards?: LessonFlashcard[];
+  /** Cached translations of AI flashcards keyed by language. */
+  flashcardTranslations?: Partial<Record<"en" | "vi", LessonFlashcard[]>>;
   source: "sample" | "gemini";
   model?: string;
   createdAt: string;

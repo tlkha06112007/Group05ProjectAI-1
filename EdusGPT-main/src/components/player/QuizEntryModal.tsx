@@ -17,7 +17,8 @@ import {
 import type { Lesson, QuizSet } from "@/lib/lesson/types";
 import { extractQuizSetsOf } from "@/lib/lesson/quiz";
 import { ensureGsap, prefersReducedMotion } from "@/lib/gsap";
-import { useCopy } from "@/i18n/provider";
+import { GeneratingModal } from "./GeneratingModal";
+import { readStoredLang, useCopy, useLang } from "@/i18n/provider";
 
 const QUESTION_COUNTS = [5, 10, 15, 20] as const;
 
@@ -90,6 +91,7 @@ export function QuizEntryModal({
   onLessonUpdated,
 }: QuizEntryModalProps) {
   const t = useCopy(COPY);
+  const lang = useLang();
   const router = useRouter();
   const [rendered, setRendered] = useState(open);
   const [questionCount, setQuestionCount] = useState<number>(10);
@@ -99,6 +101,12 @@ export function QuizEntryModal({
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const itemsRef = useRef<HTMLDivElement | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const handleCancelGeneration = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+  }, []);
 
   const quizSets = useMemo(() => extractQuizSetsOf(lesson), [lesson]);
   const totalQuestions = useMemo(
@@ -201,15 +209,19 @@ export function QuizEntryModal({
 
   const handleGenerateQuiz = useCallback(async () => {
     if (!lesson.id || generating) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
     setGenerating(true);
     setError(null);
     try {
       const response = await fetch("/api/courses/quiz", {
         method: "POST",
         headers: { "content-type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           courseId: lesson.id,
           questionCount,
+          language: readStoredLang() ?? lang,
         }),
       });
       const payload = (await response.json()) as {
@@ -225,13 +237,20 @@ export function QuizEntryModal({
         : `/quiz?c=${encodeURIComponent(lesson.id)}`;
       onLessonUpdated(payload.lesson);
       onClose();
+      if (document.fullscreenElement) {
+        void document.exitFullscreen?.().catch(() => undefined);
+      }
       router.push(targetUrl);
     } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
       setError(err instanceof Error ? err.message : t.createFailed);
     } finally {
+      if (abortRef.current === controller) abortRef.current = null;
       setGenerating(false);
     }
-  }, [lesson.id, generating, questionCount, onLessonUpdated, onClose, router, t.createFailed]);
+  }, [lesson.id, generating, questionCount, lang, onLessonUpdated, onClose, router, t.createFailed]);
 
   if (!rendered) return null;
 
@@ -250,7 +269,7 @@ export function QuizEntryModal({
     >
       <div
         ref={dialogRef}
-        className="relative flex w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-ink-700/80 bg-ink-900 shadow-2xl"
+        className="relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-y-auto rounded-3xl border border-ink-700/80 bg-ink-900 shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         {/* Subtle top accent glow */}
@@ -387,7 +406,12 @@ export function QuizEntryModal({
                 {/* Left Card: Navigate to Quiz page */}
                 <Link
                   href={`/quiz?c=${encodeURIComponent(lesson.id)}`}
-                  onClick={onClose}
+                  onClick={() => {
+                    onClose();
+                    if (document.fullscreenElement) {
+                      void document.exitFullscreen?.().catch(() => undefined);
+                    }
+                  }}
                   className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-gold-500/40 bg-gradient-to-br from-gold-500/15 via-ink-900 to-ink-950/80 p-5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-gold-400/75 hover:shadow-xl"
                 >
                   <div>
@@ -493,6 +517,12 @@ export function QuizEntryModal({
           ) : null}
         </div>
       </div>
+      <GeneratingModal
+        open={generating}
+        kind="quiz"
+        targetName={lesson.title}
+        onCancel={handleCancelGeneration}
+      />
     </div>
   );
 }

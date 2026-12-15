@@ -460,12 +460,12 @@ export function FlashcardModal({ open, lesson, onClose, onProgressChange }: Flas
                     {categoryLabel}
                   </span>
                   {isCurrentMastered ? (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                       <CheckCircle2 className="h-3 w-3" />
                       {t.markMastered}
                     </span>
                   ) : isCurrentReview ? (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-ember-500/40 bg-ember-500/15 px-2 py-0.5 text-[11px] font-semibold text-ember-300">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-ember-500/40 bg-ember-500/15 px-2 py-0.5 text-[11px] font-semibold text-ember-500 dark:text-ember-400">
                       <RotateCw className="h-3 w-3" />
                       {t.markReview}
                     </span>
@@ -473,11 +473,11 @@ export function FlashcardModal({ open, lesson, onClose, onProgressChange }: Flas
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1 rounded-md border border-ember-500/35 bg-ember-500/10 px-2 py-0.5 text-[11px] font-semibold text-ember-300">
+                  <span className="inline-flex items-center gap-1 rounded-md border border-ember-500/35 bg-ember-500/10 px-2 py-0.5 text-[11px] font-semibold text-ember-500 dark:text-ember-400">
                     <span>{t.markReview}:</span>
                     <span className="font-mono font-bold">{deckReviewCount}</span>
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                  <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                     <span>{t.markMastered}:</span>
                     <span className="font-mono font-bold">{deckMasteredCount}</span>
                   </span>
@@ -582,7 +582,7 @@ export function FlashcardModal({ open, lesson, onClose, onProgressChange }: Flas
                   <button
                     type="button"
                     onClick={handleMarkReview}
-                    className="flex items-center gap-1.5 rounded-lg border border-ember-500/40 bg-ember-500/10 px-3 py-1.5 text-xs font-semibold text-ember-300 transition-colors hover:bg-ember-500/20"
+                    className="flex items-center gap-1.5 rounded-lg border border-ember-500/40 bg-ember-500/10 px-3 py-1.5 text-xs font-semibold text-ember-500 dark:text-ember-400 transition-colors hover:bg-ember-500/20"
                     title={t.markReviewTitle}
                   >
                     <XCircle className="h-4 w-4 text-ember-400" />
