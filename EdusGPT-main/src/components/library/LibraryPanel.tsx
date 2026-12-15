@@ -13,7 +13,6 @@ import {
   Code2,
   Dna,
   Edit3,
-  Flame,
   FlaskConical,
   FolderOpen,
   FolderPlus,
@@ -61,6 +60,7 @@ import { getStudentProfile } from "@/lib/student/profile";
 import { resolveSlideTheme } from "@/lib/lesson/themes";
 import { sceneKindLabel } from "@/lib/lesson/types";
 import { InlineText } from "@/components/player/InlineText";
+import { localizeGenerationMessage } from "@/lib/lesson/generation-status";
 import { FolderSection, type FolderCourseSummary } from "./FolderSection";
 import type { LessonFolder } from "@/lib/lesson/folder-types";
 
@@ -106,15 +106,12 @@ const COPY = {
     featureTimelineTitle: "Second-by-Second Timeline",
     featureTimelineDesc: "Jump to any scene instantly with synchronized visual slides",
     featureQuizTitle: "Quizzes & Flashcards",
-    featureQuizDesc: "Reinforce learning with instant self-assessments and build your streak",
-    metricLessons: "Total Lessons",
-    metricCompleted: "Completed",
-    metricDuration: "Total Duration",
-    metricStreak: "Learning Streak",
+    featureQuizDesc: "Reinforce learning with instant self-assessments and flashcards",
+    metricLessons: "Total lessons created",
+    metricCompleted: "Lessons completed",
+    metricDuration: "Time watched",
     metricLessonsUnit: "lessons",
     metricMinutesUnit: "mins",
-    metricDayUnit: "day",
-    metricDaysUnit: "days",
     continueLearning: "Continue recent lesson",
     continueProgress: "Lesson progress",
     continueAction: "Continue learning",
@@ -184,15 +181,12 @@ const COPY = {
     featureTimelineTitle: "Tua chính xác từng giây",
     featureTimelineDesc: "Xem slide chuyển động đồng bộ, tua đến bất kỳ nội dung nào",
     featureQuizTitle: "Trắc nghiệm & Flashcard",
-    featureQuizDesc: "Luyện tập củng cố kiến thức và tích lũy chuỗi ngày học tập (Streak)",
-    metricLessons: "Bài giảng",
-    metricCompleted: "Đã hoàn thành",
-    metricDuration: "Thời lượng",
-    metricStreak: "Chuỗi học tập",
+    featureQuizDesc: "Luyện tập củng cố kiến thức với câu hỏi trắc nghiệm và thẻ ghi nhớ",
+    metricLessons: "Tổng bài giảng đã tạo",
+    metricCompleted: "Bài giảng đã hoàn thành",
+    metricDuration: "Thời lượng đã xem",
     metricLessonsUnit: "bài",
     metricMinutesUnit: "phút",
-    metricDayUnit: "ngày",
-    metricDaysUnit: "ngày",
     continueLearning: "Tiếp tục bài học gần nhất",
     continueProgress: "Tiến độ bài học",
     continueAction: "Tiếp tục học ngay",
@@ -1012,7 +1006,10 @@ export function LibraryPanel() {
               </div>
             ) : null}
             <p className="mt-1.5 text-xs text-mist-400">
-              {state === "failed" ? draft.error : draft.message}
+              {localizeGenerationMessage(
+                (state === "failed" ? draft.error : draft.message) ?? "",
+                lang,
+              )}
             </p>
           </div>
         );
@@ -1025,7 +1022,7 @@ export function LibraryPanel() {
       ) : null}
 
       {/* Quick LMS Metrics Ribbon */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-ink-800 bg-ink-900/60 px-4 py-3">
           <p className="flex items-center gap-1.5 text-[11px] font-medium text-mist-400">
             <BookOpen className="h-3.5 w-3.5 text-brand-400" />
@@ -1053,19 +1050,6 @@ export function LibraryPanel() {
           </p>
           <p className="mt-1 text-lg font-bold tracking-tight text-mist-100">
             {totalDurationMinutes} {t.metricMinutesUnit}
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-ink-800 bg-ink-900/60 px-4 py-3">
-          <p className="flex items-center gap-1.5 text-[11px] font-medium text-mist-400">
-            <Flame className="h-3.5 w-3.5 text-amber-400" />
-            <span>{t.metricStreak}</span>
-          </p>
-          <p className="mt-1 text-lg font-bold tracking-tight text-mist-100" suppressHydrationWarning>
-            {(() => {
-              const streak = mounted ? studentProfile.streak : 1;
-              return `${streak} ${streak === 1 ? t.metricDayUnit : t.metricDaysUnit}`;
-            })()}
           </p>
         </div>
       </div>

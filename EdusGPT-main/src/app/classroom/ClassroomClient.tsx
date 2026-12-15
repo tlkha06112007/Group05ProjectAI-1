@@ -22,7 +22,8 @@ import { CancelCreationModal } from "@/components/studio/CancelCreationModal";
 import { SlideSurface } from "@/components/player/SlideSurface";
 import type { Lesson } from "@/lib/lesson/types";
 import { SceneLoader3D } from "@/components/three/SceneLoader3D";
-import { useCopy } from "@/i18n/provider";
+import { useCopy, useLang } from "@/i18n/provider";
+import { localizeGenerationMessage } from "@/lib/lesson/generation-status";
 
 /**
  * The room's own sentences, in both languages.
@@ -153,6 +154,7 @@ export default function ClassroomClient({
   initialVoice?: string | null;
 }) {
   const t = useCopy(COPY);
+  const lang = useLang();
   const router = useRouter();
   const { progress, running, reset } = useGenerationStream();
   const cancel = useCallback(() => {
@@ -381,7 +383,7 @@ export default function ClassroomClient({
       <Shell title={t.classroomFailedTitle}>
         <div className="mx-auto max-w-xl rounded-2xl border border-ember-500/50 bg-ember-500/10 p-6 text-center">
           <TriangleAlert className="mx-auto h-8 w-8 text-ember-400" />
-          <p className="mt-2 text-sm text-mist-100">{activeError}</p>
+          <p className="mt-2 text-sm text-mist-100">{localizeGenerationMessage(activeError, lang)}</p>
           <Link href="/studio" onClick={reset} className="btn-primary mt-4">
             {t.classroomRetryStudio}
           </Link>
@@ -391,7 +393,8 @@ export default function ClassroomClient({
   }
 
   const rawMsg = mine ? progress.message : (draft?.message ?? progress.message);
-  const loadingStatusMsg = rawMsg || t.loadingTitle;
+  const loadingStatusMsg = localizeGenerationMessage(rawMsg, lang) || t.loadingTitle;
+  const localizedError = activeError ? localizeGenerationMessage(activeError, lang) : null;
 
   return (
     <div className="min-h-screen text-mist-50">
@@ -587,11 +590,11 @@ export default function ClassroomClient({
 
         {/* Center: silent live slide preview */}
         <main className="min-w-0 flex-1">
-          {activeError && scenes.length > 0 ? (
+          {localizedError && scenes.length > 0 ? (
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ember-500/50 bg-ember-500/10 px-4 py-2.5">
               <p className="flex items-center gap-2 text-xs text-mist-100">
                 <TriangleAlert className="h-4 w-4 shrink-0 text-ember-400" />
-                {activeError}
+                {localizedError}
               </p>
               <Link href="/studio" onClick={reset} className="btn-primary px-3 py-1.5 text-xs">
                 {t.classroomRetryStudio}
