@@ -15,6 +15,7 @@ import type {
 import type { MindmapSnapshot } from "@/lib/lesson/mindmap";
 import type { RunLogEntry } from "@/lib/lesson/run-log";
 import { DEFAULT_LANG, LANG_KEY, useCopy, useLang, type Lang } from "@/i18n/provider";
+import { localizeGenerationMessage } from "@/lib/lesson/generation-status";
 
 const COPY = {
   en: {
@@ -72,14 +73,18 @@ const STAGE_LABEL: Record<Lang, Record<string, string>> = {
     "outline-done": "Outline done",
     scene: "Writing scene",
     "scene-retry": "Retry",
+    "scene-compact": "Compact retry",
     "scene-fallback": "Placeholder",
+    quiz: "Quiz & summary",
   },
   vi: {
     outline: "Lên dàn ý",
     "outline-done": "Dàn ý xong",
     scene: "Viết cảnh",
     "scene-retry": "Thử lại",
+    "scene-compact": "Viết gọn",
     "scene-fallback": "Tạm thay",
+    quiz: "Trắc nghiệm & tóm tắt",
   },
 };
 
@@ -620,7 +625,9 @@ export function GenerationTimeline({
   onCancel?: () => void;
 }) {
   const t = useCopy(COPY);
+  const lang = useLang();
   const busy = !progress.done && progress.message !== "";
+  const displayMessage = localizeGenerationMessage(progress.message, lang) || t.preparing;
 
   return (
     <div className="mt-4 space-y-3 rounded-xl border border-brand-700/50 bg-brand-500/[0.07] p-4">
@@ -633,7 +640,7 @@ export function GenerationTimeline({
           ) : (
             <Circle className="h-4 w-4 shrink-0 text-mist-500" />
           )}
-          <span className="truncate">{progress.message || t.preparing}</span>
+          <span className="truncate">{displayMessage}</span>
         </p>
         <div className="flex shrink-0 items-center gap-3">
           <span className="font-mono text-xs tabular-nums text-brand-200">
@@ -756,7 +763,9 @@ export function RunLog({ log }: { log: RunLogEntry[] }) {
                 <td className="whitespace-nowrap py-1.5 pr-3 text-right font-mono text-[11px] tabular-nums text-mist-300">
                   {entry.elapsedMs == null ? "—" : formatElapsed(entry.elapsedMs, t.minutesUnit)}
                 </td>
-                <td className="min-w-0 py-1.5 text-mist-300">{entry.message}</td>
+                <td className="min-w-0 py-1.5 text-mist-300">
+                  {localizeGenerationMessage(entry.message, lang)}
+                </td>
               </tr>
             ))}
           </tbody>
