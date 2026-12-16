@@ -52,6 +52,7 @@ import {
   DEFAULT_SLIDE_PATTERN,
   SLIDE_PRESETS,
   resolveSlideTheme,
+  slideThemeLabel,
   type SlideThemePreset,
 } from "@/lib/lesson/themes";
 import { DEFAULT_SLIDE_MOTION, SLIDE_MOTIONS } from "@/lib/lesson/motion";
@@ -502,15 +503,7 @@ const TOP_MOTIONS = 4;
  * the same expand toggle the voice picker uses. Each miniature loops its own
  * move on a dot, so the choice is seen rather than imagined.
  */
-function MotionPicker({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (id: string) => void;
-}) {
-  const t = useCopy(COPY);
-  const [expanded, setExpanded] = useState(false);
+function motionLabel(id: string, t: (typeof COPY)["en"]): string {
   const names: Record<string, string> = {
     none: t.motionNone,
     rise: t.motionRise,
@@ -523,6 +516,18 @@ function MotionPicker({
     flip: t.motionFlip,
     blur: t.motionBlur,
   };
+  return names[id] ?? id;
+}
+
+function MotionPicker({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const t = useCopy(COPY);
+  const [expanded, setExpanded] = useState(false);
   const visible = expanded
     ? [...SLIDE_MOTIONS]
     : [
@@ -550,7 +555,7 @@ function MotionPicker({
                 <span className={`mq-dot mq-${id}`} />
               </span>
               <span className="min-w-0 truncate text-xs font-medium">
-                {names[id] ?? id}
+                {motionLabel(id, t)}
               </span>
             </button>
           );
@@ -1426,11 +1431,11 @@ export function StudioPanel() {
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="inline-flex items-center gap-1 rounded-md border border-ink-700/80 bg-ink-800/60 px-2 py-0.5 text-[11px] font-medium text-mist-300">
                       <Palette className="h-3 w-3 text-amber-400" />
-                      {resolveSlideTheme(theme).label}
+                      {slideThemeLabel(resolveSlideTheme(theme), lang)}
                     </span>
                     <span className="inline-flex items-center gap-1 rounded-md border border-ink-700/80 bg-ink-800/60 px-2 py-0.5 text-[11px] font-medium text-mist-300">
                       <Sparkles className="h-3 w-3 text-emerald-400" />
-                      {motion === "none" ? (lang === "vi" ? "Tĩnh" : "Static") : motion}
+                      {motionLabel(motion, t)}
                     </span>
                   </div>
                 </div>
@@ -2575,6 +2580,7 @@ function ThemePicker({
   setOpen: (next: boolean) => void;
 }) {
   const t = useCopy(COPY);
+  const lang = useLang();
   const current = resolveSlideTheme(value);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
@@ -2644,7 +2650,7 @@ function ThemePicker({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-xs font-semibold text-mist-100">
-            {current.label}
+            {slideThemeLabel(current, lang)}
           </span>
           <span className="block text-[11px] text-mist-500">
             {SLIDE_PRESETS.length} {t.presetUnit} ·{" "}
@@ -2679,7 +2685,7 @@ function ThemePicker({
                           setOpen(false);
                         }}
                         aria-pressed={selected}
-                        title={preset.label}
+                        title={slideThemeLabel(preset, lang)}
                         className={`overflow-hidden rounded-lg border text-left transition-transform hover:scale-[1.03] ${selected ? "ring-2 ring-brand-500" : ""
                           }`}
                         style={{ borderColor: preset.palette.rule, background: preset.palette.bg }}
@@ -2718,7 +2724,7 @@ function ThemePicker({
                           className="block truncate px-2 py-1 text-[10px] font-medium"
                           style={{ background: preset.palette.bgSunk, color: preset.palette.inkSoft }}
                         >
-                          {preset.label}
+                          {slideThemeLabel(preset, lang)}
                         </span>
                       </button>
                     );
