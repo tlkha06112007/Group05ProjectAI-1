@@ -11,7 +11,7 @@ import {
   CheckCircle2,
   CirclePlay,
   Cpu,
-  Flame,
+  FolderOpen,
   Gauge,
   GraduationCap,
   HelpCircle,
@@ -68,11 +68,11 @@ const COPY = {
     homeFeatureKeyTitle: "Smart In-Lesson Quizzes",
     homeFeatureKeyBody:
       "Reinforce your knowledge immediately after each topic with interactive quizzes, instant scoring, and detailed explanations for every answer.",
-    homeStackChip: "study habits & motivation",
-    homeStackTitle: "Build daily study habits and level up your knowledge",
-    homeStackPaletteTitle: "Study Streak & Level Progression",
+    homeStackChip: "folders & self-study",
+    homeStackTitle: "Organize lessons, review deeply, and master every topic",
+    homeStackPaletteTitle: "Study Folders & Combined Practice",
     homeStackPaletteBody:
-      "Earn XP with every completed lesson, keep your daily study streak glowing, and build lasting study habits to reach your personal learning goals.",
+      "Group up to 5 lessons into a Study Folder by drag-and-drop to generate combined Quizzes (up to 50 questions) and Flashcards covering every lesson in order.",
     homeStackWayfindingTitle: "3D Interactive Flashcards",
     homeStackWayfindingBody:
       "Flip through 3D flashcards covering core formulas, keywords, and definitions. Quick-fire reviews make exam preparation effortless and fast.",
@@ -134,11 +134,11 @@ const COPY = {
     homeFeatureKeyTitle: "Trắc nghiệm Quiz củng cố tức thì",
     homeFeatureKeyBody:
       "Kiểm tra mức độ hiểu bài ngay sau mỗi phần học với các câu trắc nghiệm thông minh, có chấm điểm tự động và lời giải thích chi tiết cho từng phương án.",
-    homeStackChip: "động lực & tự học",
-    homeStackTitle: "Duy trì thói quen học và bứt phá thành tích",
-    homeStackPaletteTitle: "Chuỗi học tập (Streak) & Thăng cấp",
+    homeStackChip: "ôn tập tổng hợp",
+    homeStackTitle: "Hệ thống hóa bài học và ôn thi hiệu quả",
+    homeStackPaletteTitle: "Thư mục ôn tập (Folders) tổng hợp",
     homeStackPaletteBody:
-      "Tích lũy điểm kinh nghiệm (XP) sau mỗi bài học, thắp sáng ngọn lửa Streak mỗi ngày để xây dựng thói quen tự giác và bứt phá mục tiêu cá nhân.",
+      "Kéo-thả gom tối đa 5 bài học vào một thư mục để AI sinh bộ Quiz tổng hợp (tới 50 câu) và Flashcards phủ đều toàn bộ kiến thức theo đúng thứ tự.",
     homeStackWayfindingTitle: "Thẻ ghi nhớ Flashcard 3D lật mở",
     homeStackWayfindingBody:
       "Lật mở các thẻ công thức, thuật ngữ và định nghĩa trọng tâm theo hiệu ứng 3D trực quan. Ôn tập phản xạ nhanh, nhớ sâu hơn trước mỗi kỳ thi.",
@@ -191,10 +191,10 @@ const FEATURES = [
   },
 ] as const;
 
-/** The study habits & motivation row. */
+/** The study workflow & practice row. */
 const STACK = [
   {
-    icon: Flame,
+    icon: FolderOpen,
     titleKey: "homeStackPaletteTitle",
     bodyKey: "homeStackPaletteBody",
     tint: "from-amber-500/15",
@@ -493,7 +493,7 @@ export default function HomeClient() {
       <section id="stack" className="pb-20">
         <Reveal>
           <span className="chip">
-            <Flame className="h-3.5 w-3.5 text-amber-400" /> {t.homeStackChip}
+            <Sparkles className="h-3.5 w-3.5 text-amber-400" /> {t.homeStackChip}
           </span>
           <SplitHeading
             key={t.homeStackTitle}
