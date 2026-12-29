@@ -276,6 +276,9 @@ export async function DELETE(request: NextRequest) {
   if (!id) {
     return NextResponse.json({ error: "Thiếu id." }, { status: 400 });
   }
+  if (!isValidCourseId(id)) {
+    return NextResponse.json({ error: "Id không hợp lệ." }, { status: 400 });
+  }
 
   // Always abort any active generation stream for this id before removing files
   // so background workers stop immediately instead of recreating the draft.
